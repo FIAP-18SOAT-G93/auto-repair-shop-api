@@ -79,7 +79,7 @@ Aplicação é um monólito modular, o código é dividido em módulos NestJS, u
 | Camada           | Responsabilidade                                                                                                                               |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain`         | as regras de negócio, agregados, objetos de valor, eventos e erros de domínio. É TypeScript puro, sem NestJS nem Prisma, e é testado sem banco |
-| `application`    | os casos de uso que carregam os agregados, executam os comandos do domínio, gravam o resultado e controlam a transação                         |
+| `application`    | os casos de uso que carregam os agregados, executam os comandos do domínio, gravam o resultado e controlam a transação. Também é TypeScript puro, sem NestJS nem Prisma |
 | `infrastructure` | os detalhes técnicos como repositórios com Prisma e adaptadores para os outros módulos                                                         |
 | `presentation`   | a entrada HTTP com controllers, DTOs validados e documentação do Swagger                                                                       |
 
@@ -89,6 +89,26 @@ Regras de dependência:
 - O caso de uso depende de interfaces (os repositórios e as portas), e a infraestrutura as implementa. Trocar o banco ou o ORM não muda o domínio nem os casos de uso.
 - Os módulos se integram pelos casos de uso, nunca acessando as tabelas uns dos outros. Por exemplo, a ordem de serviço consulta o cadastro pela porta `CustomerDirectory` e o estoque pela porta `PartStock`, e cada porta tem um adaptador que chama os casos de uso do outro módulo.
 - Entre agregados, a referência é sempre por ID (`customerId`, `vehicleId`, `serviceId`, `partId`).
+- Controllers e DTOs de um módulo não reaproveitam os de outro. A exceção é o controle de acesso do `auth` (`@Roles()`, `@Public()`, `@CurrentUser()`), que vale para todas as rotas.
+
+### Relação com a Clean Architecture
+
+As camadas seguem a regra de dependência da Clean Architecture: as dependências apontam sempre para dentro, e um círculo interno não sabe que os externos existem.
+
+| Círculo da Clean Architecture | Camada no projeto                                                  |
+| ----------------------------- | ------------------------------------------------------------------ |
+| Entidades                     | `domain`                                                           |
+| Casos de uso                  | `application`                                                      |
+| Adaptadores de interface      | `presentation` (entrada HTTP) e `infrastructure` (Prisma, logger, notificação) |
+| Frameworks e drivers          | NestJS, Prisma, PostgreSQL                                         |
+
+Como os casos de uso não têm `@Injectable()`, o NestJS não descobre as dependências deles sozinho. Elas são declaradas no `*.module.ts` de cada módulo, a composition root, com o helper `useCaseProvider`:
+
+```ts
+useCaseProvider(ApproveQuoteUseCase, [ServiceOrderRepository, UnitOfWork]);
+```
+
+O helper confere na compilação se a lista de dependências bate com o construtor do caso de uso. O módulo é o único lugar que conhece as classes concretas e liga cada porta ao seu adaptador.
 
 ### Código compartilhado (`shared`)
 
@@ -97,8 +117,8 @@ A pasta `src/shared` não é um contexto delimitado e não tem regras de negóci
 | Camada           | O que tem                                                                                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain`         | as bases `Entity` e `AggregateRoot` (que guarda os eventos de domínio), a interface `DomainEvent`, os objetos de valor `Money` e `Quantity` e o `DomainError` com as suas categorias: validação, não encontrado, conflito e autenticação                            |
-| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso, e `NotificationGateway`, a camada anticorrupção do aviso ao cliente                                                                                                                                  |
-| `infrastructure` | o `PrismaService` e o `PrismaUnitOfWork`, que propaga a transação para os repositórios com `AsyncLocalStorage`; o filtro que converte o `DomainError` em resposta HTTP (400, 404, 409 ou 401); a validação das variáveis de ambiente; o `LoggerNotificationGateway` |
+| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso; `NotificationGateway`, a camada anticorrupção do aviso ao cliente; e `ApplicationLogger`, que registra falhas toleradas sem prender os casos de uso ao logger do NestJS                            |
+| `infrastructure` | o `PrismaService` e o `PrismaUnitOfWork`, que propaga a transação para os repositórios com `AsyncLocalStorage`; o filtro que converte o `DomainError` em resposta HTTP (400, 404, 409 ou 401); a validação das variáveis de ambiente; o `LoggerNotificationGateway`; o `NestApplicationLogger`; o helper `useCaseProvider` |
 
 O `shared` não importa nada dos módulos, e os módulos importam do `shared`. Assim, `Money` e `Quantity` têm uma única definição para o catálogo e para a ordem de serviço, e a regra que transforma um erro de domínio em status HTTP fica num lugar só.
 
@@ -239,7 +259,7 @@ npm run build          # compilação
 
 Os testes do domínio foram escritos antes da implementação, método TDD.
 
-**Cobertura:** o `npm run test:cov` mede as pastas `domain/`, onde ficam as regras de negócio, e falha se a cobertura ficar abaixo de 80%. A cobertura atual é de 100% em linhas, ramos e funções. O relatório fica na pasta `coverage/` e também é publicado a cada execução do CI e no [SonarCloud](https://sonarcloud.io/project/overview?id=FIAP-18SOAT-G93_auto-repair-shop-api).
+**Cobertura:** o `npm run test:cov` mede as pastas `domain/`, onde ficam as regras de negócio, e `application/`, onde ficam os fluxos dos casos de uso, e falha se a cobertura ficar abaixo de 80%. O relatório fica na pasta `coverage/` e também é publicado a cada execução do CI e no [SonarCloud](https://sonarcloud.io/project/overview?id=FIAP-18SOAT-G93_auto-repair-shop-api).
 
 **CI:** cada pull request roda o lint, a verificação de tipos, a formatação, o build, os testes unitários com cobertura, os testes de integração com um PostgreSQL real, a montagem das imagens Docker e as análises de segurança.
 
