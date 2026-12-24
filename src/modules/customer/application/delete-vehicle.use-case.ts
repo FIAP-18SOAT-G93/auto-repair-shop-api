@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import {
   VehicleHasOpenServiceOrdersError,
   VehicleNotFoundError,
@@ -6,7 +5,6 @@ import {
 import { VehicleRepository } from '../domain/vehicle.repository.js';
 import { ServiceOrderChecker } from './service-order-checker.js';
 
-@Injectable()
 export class DeleteVehicleUseCase {
   constructor(
     private readonly vehicles: VehicleRepository,

@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import type { ServiceOrderStatus } from '../domain/service-order-status.js';
 import {
   type ServiceOrderFilter,
@@ -43,7 +42,6 @@ export function toOpenedPeriod(from?: string, to?: string): OpenedPeriod {
   return { openedFrom, openedBefore };
 }
 
-@Injectable()
 export class ListServiceOrdersUseCase {
   constructor(private readonly orders: ServiceOrderRepository) {}
 

@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { Money } from '../../../shared/domain/money.js';
 import {
   InvalidQuantityError,
@@ -17,6 +16,7 @@ import {
 } from '../domain/service-order.errors.js';
 import { TrackingCode } from '../domain/tracking-code.js';
 import {
+  FakeApplicationLogger,
   FakeCustomerDirectory,
   FakeNotificationGateway,
   FakePartStock,
@@ -90,7 +90,10 @@ function setup() {
   const startDiagnosis = new StartDiagnosisUseCase(orders, unitOfWork);
   const addService = new AddServiceToOrderUseCase(orders, catalog, unitOfWork);
   const addPart = new AddPartToOrderUseCase(orders, stock, unitOfWork);
-  const notifier = new ServiceOrderNotifier(notifications);
+  const notifier = new ServiceOrderNotifier(
+    notifications,
+    new FakeApplicationLogger(),
+  );
   const concludeDiagnosis = new ConcludeDiagnosisUseCase(
     orders,
     notifier,
@@ -442,7 +445,6 @@ describe('Casos de uso da OS', () => {
 
     it('uma falha na notificação não desfaz a conclusão', async () => {
       const { awaitingApproval, get, notifications } = setup();
-      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
       vi.spyOn(notifications, 'quoteAvailable').mockRejectedValue(
         new Error('canal fora do ar'),
       );

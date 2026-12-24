@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import {
   CustomerHasOpenServiceOrdersError,
   CustomerHasVehiclesError,
@@ -8,7 +7,6 @@ import { CustomerRepository } from '../domain/customer.repository.js';
 import { VehicleRepository } from '../domain/vehicle.repository.js';
 import { ServiceOrderChecker } from './service-order-checker.js';
 
-@Injectable()
 export class DeleteCustomerUseCase {
   constructor(
     private readonly customers: CustomerRepository,

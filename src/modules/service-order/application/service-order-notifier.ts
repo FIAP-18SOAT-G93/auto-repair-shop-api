@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ApplicationLogger } from '../../../shared/application/application-logger.js';
 import { NotificationGateway } from '../../../shared/application/notification.gateway.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import {
@@ -6,11 +6,11 @@ import {
   ServiceOrderFinished,
 } from '../domain/service-order.events.js';
 
-@Injectable()
 export class ServiceOrderNotifier {
-  readonly #logger = new Logger(ServiceOrderNotifier.name);
-
-  constructor(private readonly gateway: NotificationGateway) {}
+  constructor(
+    private readonly gateway: NotificationGateway,
+    private readonly logger: ApplicationLogger,
+  ) {}
 
   async notify(
     customerId: string,
@@ -20,8 +20,9 @@ export class ServiceOrderNotifier {
       try {
         await this.dispatch(customerId, event);
       } catch (error) {
-        this.#logger.warn(
+        this.logger.warn(
           `Falha ao notificar o cliente ${customerId} sobre ${event.eventName}: ${String(error)}`,
+          ServiceOrderNotifier.name,
         );
       }
     }

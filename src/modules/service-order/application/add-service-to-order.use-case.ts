@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ServiceOrderNotFoundError } from '../domain/service-order.errors.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
@@ -13,7 +12,6 @@ export interface AddServiceToOrderInput {
   serviceId: string;
 }
 
-@Injectable()
 export class AddServiceToOrderUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,

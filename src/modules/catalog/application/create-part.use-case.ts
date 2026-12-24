@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { Quantity } from '../../../shared/domain/quantity.js';
 import { Part } from '../domain/part.js';
 import { PartRepository } from '../domain/part.repository.js';
@@ -9,7 +8,6 @@ export interface CreatePartInput extends PartInput {
   quantity: number;
 }
 
-@Injectable()
 export class CreatePartUseCase {
   constructor(private readonly parts: PartRepository) {}
 

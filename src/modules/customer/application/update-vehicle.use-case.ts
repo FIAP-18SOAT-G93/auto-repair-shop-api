@@ -1,10 +1,8 @@
-import { Injectable } from '@nestjs/common';
 import { VehicleNotFoundError } from '../domain/vehicle.errors.js';
 import type { VehicleDetails } from '../domain/vehicle.js';
 import { VehicleRepository } from '../domain/vehicle.repository.js';
 import { toVehicleOutput, type VehicleOutput } from './vehicle.output.js';
 
-@Injectable()
 export class UpdateVehicleUseCase {
   constructor(private readonly vehicles: VehicleRepository) {}
 

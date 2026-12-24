@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import type { ServiceItem } from '../domain/service-item.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 
@@ -66,7 +65,6 @@ function averageByService(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-@Injectable()
 export class AverageExecutionTimeQuery {
   constructor(private readonly orders: ServiceOrderRepository) {}
 

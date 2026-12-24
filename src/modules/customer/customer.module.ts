@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../shared/infrastructure/database/prisma.module.js';
+import { useCaseProvider } from '../../shared/infrastructure/di/use-case.provider.js';
 import { ServiceOrderPersistenceModule } from '../service-order/service-order-persistence.module.js';
+import { ServiceOrderChecker } from './application/service-order-checker.js';
 import { CreateCustomerUseCase } from './application/create-customer.use-case.js';
 import { DeleteCustomerUseCase } from './application/delete-customer.use-case.js';
 import { FindCustomerByDocumentUseCase } from './application/find-customer-by-document.use-case.js';
@@ -24,18 +26,28 @@ import { DeleteVehicleUseCase } from './application/delete-vehicle.use-case.js';
   imports: [PrismaModule, ServiceOrderPersistenceModule],
   controllers: [CustomersController, VehiclesController],
   providers: [
-    CreateCustomerUseCase,
-    GetCustomerUseCase,
-    FindCustomerByDocumentUseCase,
-    ListCustomersUseCase,
-    UpdateCustomerUseCase,
-    DeleteCustomerUseCase,
-    CreateVehicleUseCase,
-    GetVehicleUseCase,
-    FindVehicleByPlateUseCase,
-    ListVehiclesUseCase,
-    UpdateVehicleUseCase,
-    DeleteVehicleUseCase,
+    useCaseProvider(CreateCustomerUseCase, [CustomerRepository]),
+    useCaseProvider(GetCustomerUseCase, [CustomerRepository]),
+    useCaseProvider(FindCustomerByDocumentUseCase, [CustomerRepository]),
+    useCaseProvider(ListCustomersUseCase, [CustomerRepository]),
+    useCaseProvider(UpdateCustomerUseCase, [CustomerRepository]),
+    useCaseProvider(DeleteCustomerUseCase, [
+      CustomerRepository,
+      VehicleRepository,
+      ServiceOrderChecker,
+    ]),
+    useCaseProvider(CreateVehicleUseCase, [
+      VehicleRepository,
+      CustomerRepository,
+    ]),
+    useCaseProvider(GetVehicleUseCase, [VehicleRepository]),
+    useCaseProvider(FindVehicleByPlateUseCase, [VehicleRepository]),
+    useCaseProvider(ListVehiclesUseCase, [VehicleRepository]),
+    useCaseProvider(UpdateVehicleUseCase, [VehicleRepository]),
+    useCaseProvider(DeleteVehicleUseCase, [
+      VehicleRepository,
+      ServiceOrderChecker,
+    ]),
     { provide: CustomerRepository, useClass: PrismaCustomerRepository },
     { provide: VehicleRepository, useClass: PrismaVehicleRepository },
   ],

@@ -1,7 +1,5 @@
-import { Injectable } from '@nestjs/common';
 import { ServiceRepository } from '../domain/service.repository.js';
 
-@Injectable()
 export class DeleteServiceUseCase {
   constructor(private readonly services: ServiceRepository) {}
 

@@ -1,9 +1,7 @@
-import { Injectable } from '@nestjs/common';
 import { PartNotFoundError } from '../domain/part.errors.js';
 import { PartRepository } from '../domain/part.repository.js';
 import { type PartOutput, toPartOutput } from './part.output.js';
 
-@Injectable()
 export class GetPartUseCase {
   constructor(private readonly parts: PartRepository) {}
 

@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UserNotFoundError } from '../domain/auth.errors.js';
 import type { TeamRole } from '../domain/role.js';
 import { UserRepository } from '../domain/user.repository.js';
@@ -10,7 +9,6 @@ export interface CurrentUserOutput {
   role: TeamRole;
 }
 
-@Injectable()
 export class GetCurrentUserUseCase {
   constructor(private readonly users: UserRepository) {}
 

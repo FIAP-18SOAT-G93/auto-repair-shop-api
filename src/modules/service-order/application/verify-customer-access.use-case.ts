@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { TrackingCode } from '../domain/tracking-code.js';
 import { CustomerDirectory } from './ports/customer-directory.js';
@@ -8,7 +7,6 @@ export interface VerifyCustomerAccessInput {
   trackingCode: string;
 }
 
-@Injectable()
 export class VerifyCustomerAccessUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,

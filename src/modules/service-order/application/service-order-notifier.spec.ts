@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { Money } from '../../../shared/domain/money.js';
 import {
   QuoteApproved,
@@ -7,23 +6,25 @@ import {
   ServiceOrderFinished,
   ServiceOrderOpened,
 } from '../domain/service-order.events.js';
-import { FakeNotificationGateway } from '../testing/fakes.js';
+import {
+  FakeApplicationLogger,
+  FakeNotificationGateway,
+} from '../testing/fakes.js';
 import { ServiceOrderNotifier } from './service-order-notifier.js';
 
 const now = new Date('2026-10-29T10:00:00Z');
 
 function setup() {
   const gateway = new FakeNotificationGateway();
-  return { gateway, notifier: new ServiceOrderNotifier(gateway) };
+  const logger = new FakeApplicationLogger();
+  return {
+    gateway,
+    logger,
+    notifier: new ServiceOrderNotifier(gateway, logger),
+  };
 }
 
 describe('ServiceOrderNotifier', () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -69,7 +70,7 @@ describe('ServiceOrderNotifier', () => {
   });
 
   it('uma falha no canal é registrada e não impede os próximos avisos', async () => {
-    const { gateway, notifier } = setup();
+    const { gateway, logger, notifier } = setup();
     vi.spyOn(gateway, 'quoteAvailable').mockRejectedValueOnce(
       new Error('canal fora do ar'),
     );
@@ -82,8 +83,11 @@ describe('ServiceOrderNotifier', () => {
     ).resolves.toBeUndefined();
 
     expect(gateway.ordersFinished).toHaveLength(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('canal fora do ar'),
-    );
+    expect(logger.warnings).toEqual([
+      {
+        message: expect.stringContaining('canal fora do ar'),
+        context: 'ServiceOrderNotifier',
+      },
+    ]);
   });
 });

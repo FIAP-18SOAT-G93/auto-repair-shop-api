@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { Quantity } from '../../../shared/domain/quantity.js';
 import {
   PartNotFoundError,
@@ -8,7 +7,6 @@ import { PartRepository } from '../domain/part.repository.js';
 import type { StockMovementInput } from './part.input.js';
 import { type PartOutput, toPartOutput } from './part.output.js';
 
-@Injectable()
 export class DeductStockUseCase {
   constructor(private readonly parts: PartRepository) {}
 

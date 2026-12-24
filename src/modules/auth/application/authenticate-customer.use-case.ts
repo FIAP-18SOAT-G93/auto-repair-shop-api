@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { InvalidCustomerCredentialsError } from '../domain/auth.errors.js';
 import { Role } from '../domain/role.js';
 import { AccessTokenIssuer } from './access-token-issuer.js';
@@ -8,7 +7,6 @@ import {
 } from './customer-access-verifier.js';
 import type { LoginOutput } from './login.use-case.js';
 
-@Injectable()
 export class AuthenticateCustomerUseCase {
   constructor(
     private readonly verifier: CustomerAccessVerifier,

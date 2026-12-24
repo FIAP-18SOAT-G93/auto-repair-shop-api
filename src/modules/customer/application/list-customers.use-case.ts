@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { CustomerRepository } from '../domain/customer.repository.js';
 import { type CustomerOutput, toCustomerOutput } from './customer.output.js';
 
@@ -14,7 +13,6 @@ export interface ListCustomersOutput {
   pageSize: number;
 }
 
-@Injectable()
 export class ListCustomersUseCase {
   constructor(private readonly customers: CustomerRepository) {}
 

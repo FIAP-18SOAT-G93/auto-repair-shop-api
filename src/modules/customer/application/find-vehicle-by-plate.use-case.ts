@@ -1,10 +1,8 @@
-import { Injectable } from '@nestjs/common';
 import { LicensePlate } from '../domain/license-plate.js';
 import { VehicleNotFoundError } from '../domain/vehicle.errors.js';
 import { VehicleRepository } from '../domain/vehicle.repository.js';
 import { toVehicleOutput, type VehicleOutput } from './vehicle.output.js';
 
-@Injectable()
 export class FindVehicleByPlateUseCase {
   constructor(private readonly vehicles: VehicleRepository) {}
 

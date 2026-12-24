@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { VehicleRepository } from '../domain/vehicle.repository.js';
 import { toVehicleOutput, type VehicleOutput } from './vehicle.output.js';
 
@@ -15,7 +14,6 @@ export interface ListVehiclesOutput {
   pageSize: number;
 }
 
-@Injectable()
 export class ListVehiclesUseCase {
   constructor(private readonly vehicles: VehicleRepository) {}
 
