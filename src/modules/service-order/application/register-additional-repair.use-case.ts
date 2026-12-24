@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { Quantity } from '../../../shared/domain/quantity.js';
 import { ServiceOrderNotFoundError } from '../domain/service-order.errors.js';
@@ -18,7 +17,6 @@ export interface RegisterAdditionalRepairInput {
   parts?: readonly { partId: string; quantity: number }[];
 }
 
-@Injectable()
 export class RegisterAdditionalRepairUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,

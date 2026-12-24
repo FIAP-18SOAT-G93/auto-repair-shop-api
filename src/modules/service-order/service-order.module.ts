@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
+import { ApplicationLogger } from '../../shared/application/application-logger.js';
+import { NotificationGateway } from '../../shared/application/notification.gateway.js';
+import { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { PrismaModule } from '../../shared/infrastructure/database/prisma.module.js';
+import { useCaseProvider } from '../../shared/infrastructure/di/use-case.provider.js';
+import { LoggingModule } from '../../shared/infrastructure/logging/logging.module.js';
 import { NotificationModule } from '../../shared/infrastructure/notification/notification.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { CustomerModule } from '../customer/customer.module.js';
@@ -21,6 +26,7 @@ import { RejectQuoteUseCase } from './application/reject-quote.use-case.js';
 import { ServiceOrderNotifier } from './application/service-order-notifier.js';
 import { StartDiagnosisUseCase } from './application/start-diagnosis.use-case.js';
 import { VerifyCustomerAccessUseCase } from './application/verify-customer-access.use-case.js';
+import { ServiceOrderRepository } from './domain/service-order.repository.js';
 import { CustomerModuleDirectory } from './infrastructure/customer-directory.adapter.js';
 import { CatalogModulePartStock } from './infrastructure/part-stock.adapter.js';
 import { CatalogModuleServiceCatalog } from './infrastructure/service-catalog.adapter.js';
@@ -33,6 +39,7 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
   imports: [
     PrismaModule,
     NotificationModule,
+    LoggingModule,
     ServiceOrderPersistenceModule,
     CustomerModule,
     CatalogModule,
@@ -43,21 +50,63 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
     MetricsController,
   ],
   providers: [
-    OpenServiceOrderUseCase,
-    GetServiceOrderUseCase,
-    StartDiagnosisUseCase,
-    AddServiceToOrderUseCase,
-    AddPartToOrderUseCase,
-    ConcludeDiagnosisUseCase,
-    ApproveQuoteUseCase,
-    RejectQuoteUseCase,
-    RegisterAdditionalRepairUseCase,
-    FinishServiceOrderUseCase,
-    DeliverServiceOrderUseCase,
-    ListServiceOrdersUseCase,
-    VerifyCustomerAccessUseCase,
-    AverageExecutionTimeQuery,
-    ServiceOrderNotifier,
+    useCaseProvider(ServiceOrderNotifier, [
+      NotificationGateway,
+      ApplicationLogger,
+    ]),
+    useCaseProvider(OpenServiceOrderUseCase, [
+      ServiceOrderRepository,
+      CustomerDirectory,
+      UnitOfWork,
+    ]),
+    useCaseProvider(GetServiceOrderUseCase, [ServiceOrderRepository]),
+    useCaseProvider(StartDiagnosisUseCase, [
+      ServiceOrderRepository,
+      UnitOfWork,
+    ]),
+    useCaseProvider(AddServiceToOrderUseCase, [
+      ServiceOrderRepository,
+      ServiceCatalog,
+      UnitOfWork,
+    ]),
+    useCaseProvider(AddPartToOrderUseCase, [
+      ServiceOrderRepository,
+      PartStock,
+      UnitOfWork,
+    ]),
+    useCaseProvider(ConcludeDiagnosisUseCase, [
+      ServiceOrderRepository,
+      ServiceOrderNotifier,
+      UnitOfWork,
+    ]),
+    useCaseProvider(ApproveQuoteUseCase, [ServiceOrderRepository, UnitOfWork]),
+    useCaseProvider(RejectQuoteUseCase, [
+      ServiceOrderRepository,
+      PartStock,
+      UnitOfWork,
+    ]),
+    useCaseProvider(RegisterAdditionalRepairUseCase, [
+      ServiceOrderRepository,
+      ServiceCatalog,
+      PartStock,
+      ServiceOrderNotifier,
+      UnitOfWork,
+    ]),
+    useCaseProvider(FinishServiceOrderUseCase, [
+      ServiceOrderRepository,
+      ServiceOrderNotifier,
+      UnitOfWork,
+    ]),
+    useCaseProvider(DeliverServiceOrderUseCase, [
+      ServiceOrderRepository,
+      UnitOfWork,
+    ]),
+    useCaseProvider(ListServiceOrdersUseCase, [ServiceOrderRepository]),
+    useCaseProvider(VerifyCustomerAccessUseCase, [
+      ServiceOrderRepository,
+      CustomerDirectory,
+    ]),
+    useCaseProvider(AverageExecutionTimeQuery, [ServiceOrderRepository]),
     { provide: CustomerDirectory, useClass: CustomerModuleDirectory },
     { provide: ServiceCatalog, useClass: CatalogModuleServiceCatalog },
     { provide: PartStock, useClass: CatalogModulePartStock },

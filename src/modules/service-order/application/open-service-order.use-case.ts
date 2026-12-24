@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import {
   InvalidServiceOrderError,
@@ -33,7 +32,6 @@ export interface OpenServiceOrderInput {
   };
 }
 
-@Injectable()
 export class OpenServiceOrderUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,

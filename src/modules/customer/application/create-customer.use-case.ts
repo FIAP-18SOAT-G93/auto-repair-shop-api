@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { DocumentAlreadyRegisteredError } from '../domain/customer.errors.js';
 import { Customer } from '../domain/customer.js';
 import { CustomerRepository } from '../domain/customer.repository.js';
@@ -12,7 +11,6 @@ export interface CreateCustomerInput {
   phone?: string | null;
 }
 
-@Injectable()
 export class CreateCustomerUseCase {
   constructor(private readonly customers: CustomerRepository) {}
 

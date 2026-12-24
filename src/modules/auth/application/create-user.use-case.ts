@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { EmailAlreadyInUseError } from '../domain/auth.errors.js';
 import type { TeamRole } from '../domain/role.js';
 import { User } from '../domain/user.js';
@@ -16,7 +15,6 @@ export interface CreateUserOutput {
   id: string;
 }
 
-@Injectable()
 export class CreateUserUseCase {
   constructor(
     private readonly users: UserRepository,

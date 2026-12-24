@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { CustomerNotFoundError } from '../domain/customer.errors.js';
 import { CustomerRepository } from '../domain/customer.repository.js';
 import { LicensePlate } from '../domain/license-plate.js';
@@ -15,7 +14,6 @@ export interface CreateVehicleInput {
   year: number;
 }
 
-@Injectable()
 export class CreateVehicleUseCase {
   constructor(
     private readonly vehicles: VehicleRepository,

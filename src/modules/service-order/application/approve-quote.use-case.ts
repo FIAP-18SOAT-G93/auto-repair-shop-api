@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { orderVisibleTo } from './order-visible-to.js';
@@ -13,7 +12,6 @@ export interface ApproveQuoteInput {
   ownerId?: string;
 }
 
-@Injectable()
 export class ApproveQuoteUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,

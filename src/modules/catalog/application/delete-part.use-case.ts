@@ -1,7 +1,5 @@
-import { Injectable } from '@nestjs/common';
 import { PartRepository } from '../domain/part.repository.js';
 
-@Injectable()
 export class DeletePartUseCase {
   constructor(private readonly parts: PartRepository) {}
 

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ApplicationLogger } from '../../../shared/application/application-logger.js';
 import type {
   NotificationGateway,
   QuoteAvailableNotification,
@@ -211,5 +212,13 @@ export class FakeNotificationGateway implements NotificationGateway {
 
   async serviceOrderFinished(notification: ServiceOrderFinishedNotification) {
     this.ordersFinished.push(notification);
+  }
+}
+
+export class FakeApplicationLogger implements ApplicationLogger {
+  readonly warnings: { message: string; context: string }[] = [];
+
+  warn(message: string, context: string) {
+    this.warnings.push({ message, context });
   }
 }

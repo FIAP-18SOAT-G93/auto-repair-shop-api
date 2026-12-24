@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { PartRepository } from '../domain/part.repository.js';
 import { type PartOutput, toPartOutput } from './part.output.js';
 
@@ -15,7 +14,6 @@ export interface ListPartsOutput {
   pageSize: number;
 }
 
-@Injectable()
 export class ListPartsUseCase {
   constructor(private readonly parts: PartRepository) {}
 

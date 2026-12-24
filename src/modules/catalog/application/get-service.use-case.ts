@@ -1,9 +1,7 @@
-import { Injectable } from '@nestjs/common';
 import { ServiceNotFoundError } from '../domain/service.errors.js';
 import { ServiceRepository } from '../domain/service.repository.js';
 import { type ServiceOutput, toServiceOutput } from './service.output.js';
 
-@Injectable()
 export class GetServiceUseCase {
   constructor(private readonly services: ServiceRepository) {}
 

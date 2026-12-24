@@ -5,6 +5,7 @@ import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import type { Env } from '../../shared/infrastructure/config/env.validation.js';
 import { PrismaModule } from '../../shared/infrastructure/database/prisma.module.js';
+import { useCaseProvider } from '../../shared/infrastructure/di/use-case.provider.js';
 import { ServiceOrderModule } from '../service-order/service-order.module.js';
 import { AccessTokenIssuer } from './application/access-token-issuer.js';
 import { AuthenticateCustomerUseCase } from './application/authenticate-customer.use-case.js';
@@ -43,10 +44,17 @@ import { UsersController } from './presentation/users.controller.js';
   ],
   controllers: [AuthController, UsersController],
   providers: [
-    LoginUseCase,
-    CreateUserUseCase,
-    GetCurrentUserUseCase,
-    AuthenticateCustomerUseCase,
+    useCaseProvider(LoginUseCase, [
+      UserRepository,
+      PasswordHasher,
+      AccessTokenIssuer,
+    ]),
+    useCaseProvider(CreateUserUseCase, [UserRepository, PasswordHasher]),
+    useCaseProvider(GetCurrentUserUseCase, [UserRepository]),
+    useCaseProvider(AuthenticateCustomerUseCase, [
+      CustomerAccessVerifier,
+      AccessTokenIssuer,
+    ]),
     {
       provide: CustomerAccessVerifier,
       useClass: ServiceOrderCustomerAccessVerifier,

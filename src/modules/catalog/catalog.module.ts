@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../shared/infrastructure/database/prisma.module.js';
+import { useCaseProvider } from '../../shared/infrastructure/di/use-case.provider.js';
 import { CreatePartUseCase } from './application/create-part.use-case.js';
 import { CreateServiceUseCase } from './application/create-service.use-case.js';
 import { DeductStockUseCase } from './application/deduct-stock.use-case.js';
@@ -24,19 +25,19 @@ import { ServicesController } from './presentation/services.controller.js';
   imports: [PrismaModule],
   controllers: [ServicesController, PartsController],
   providers: [
-    CreateServiceUseCase,
-    GetServiceUseCase,
-    ListServicesUseCase,
-    UpdateServiceUseCase,
-    DeleteServiceUseCase,
-    CreatePartUseCase,
-    GetPartUseCase,
-    ListPartsUseCase,
-    UpdatePartUseCase,
-    DeletePartUseCase,
-    RegisterStockEntryUseCase,
-    DeductStockUseCase,
-    ReverseStockUseCase,
+    useCaseProvider(CreateServiceUseCase, [ServiceRepository]),
+    useCaseProvider(GetServiceUseCase, [ServiceRepository]),
+    useCaseProvider(ListServicesUseCase, [ServiceRepository]),
+    useCaseProvider(UpdateServiceUseCase, [ServiceRepository]),
+    useCaseProvider(DeleteServiceUseCase, [ServiceRepository]),
+    useCaseProvider(CreatePartUseCase, [PartRepository]),
+    useCaseProvider(GetPartUseCase, [PartRepository]),
+    useCaseProvider(ListPartsUseCase, [PartRepository]),
+    useCaseProvider(UpdatePartUseCase, [PartRepository]),
+    useCaseProvider(DeletePartUseCase, [PartRepository]),
+    useCaseProvider(RegisterStockEntryUseCase, [PartRepository]),
+    useCaseProvider(DeductStockUseCase, [PartRepository]),
+    useCaseProvider(ReverseStockUseCase, [PartRepository]),
     { provide: ServiceRepository, useClass: PrismaServiceRepository },
     { provide: PartRepository, useClass: PrismaPartRepository },
   ],

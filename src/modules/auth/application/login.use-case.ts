@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { InvalidCredentialsError } from '../domain/auth.errors.js';
 import { User } from '../domain/user.js';
 import { UserRepository } from '../domain/user.repository.js';
@@ -14,7 +13,6 @@ export interface LoginOutput {
   accessToken: string;
 }
 
-@Injectable()
 export class LoginUseCase {
   constructor(
     private readonly users: UserRepository,

@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { orderVisibleTo } from './order-visible-to.js';
 import {
@@ -6,7 +5,6 @@ import {
   toServiceOrderOutput,
 } from './service-order.output.js';
 
-@Injectable()
 export class GetServiceOrderUseCase {
   constructor(private readonly orders: ServiceOrderRepository) {}
 
