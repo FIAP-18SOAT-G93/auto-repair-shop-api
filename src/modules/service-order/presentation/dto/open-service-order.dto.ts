@@ -1,24 +1,84 @@
-import {
-  ApiProperty,
-  IntersectionType,
-  OmitType,
-  PartialType,
-  PickType,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDefined, ValidateNested } from 'class-validator';
-import { CreateCustomerDto } from '../../../customer/presentation/dto/create-customer.dto.js';
-import { CreateVehicleDto } from '../../../customer/presentation/dto/create-vehicle.dto.js';
+import {
+  IsDefined,
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 
-export class OrderCustomerDto extends IntersectionType(
-  PickType(CreateCustomerDto, ['document'] as const),
-  PartialType(OmitType(CreateCustomerDto, ['document'] as const)),
-) {}
+export class OrderCustomerDto {
+  @ApiProperty({
+    example: '529.982.247-25',
+    description: 'CPF ou CNPJ, com ou sem pontuação',
+  })
+  @IsString()
+  @IsNotEmpty({ message: 'Informe o CPF ou CNPJ' })
+  document!: string;
 
-export class OrderVehicleDto extends IntersectionType(
-  PickType(CreateVehicleDto, ['plate'] as const),
-  PartialType(PickType(CreateVehicleDto, ['brand', 'model', 'year'] as const)),
-) {}
+  @ApiPropertyOptional({
+    example: 'Maria da Silva',
+    description: 'Obrigatório só para cliente novo',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'Informe o nome' })
+  name?: string;
+
+  @ApiPropertyOptional({ example: 'maria@exemplo.com', nullable: true })
+  @IsOptional()
+  @IsEmail({}, { message: 'Informe um e-mail válido' })
+  email?: string | null;
+
+  @ApiPropertyOptional({ example: '(11) 98765-4321', nullable: true })
+  @IsOptional()
+  @IsString()
+  phone?: string | null;
+}
+
+export class OrderVehicleDto {
+  @ApiProperty({
+    example: 'BRA2E19',
+    description: 'Placa no padrão antigo (ABC-1234) ou Mercosul (ABC1D23)',
+  })
+  @IsString()
+  @IsNotEmpty({ message: 'Informe a placa' })
+  plate!: string;
+
+  @ApiPropertyOptional({
+    example: 'Volkswagen',
+    maxLength: 60,
+    description: 'Obrigatório só para veículo novo',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'Informe a marca' })
+  @MaxLength(60, { message: 'A marca deve ter no máximo 60 caracteres' })
+  brand?: string;
+
+  @ApiPropertyOptional({
+    example: 'Gol',
+    maxLength: 60,
+    description: 'Obrigatório só para veículo novo',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'Informe o modelo' })
+  @MaxLength(60, { message: 'O modelo deve ter no máximo 60 caracteres' })
+  model?: string;
+
+  @ApiPropertyOptional({
+    example: 2020,
+    description: 'Obrigatório só para veículo novo',
+  })
+  @IsOptional()
+  @IsInt({ message: 'O ano deve ser um número inteiro' })
+  year?: number;
+}
 
 export class OpenServiceOrderDto {
   @ApiProperty({
