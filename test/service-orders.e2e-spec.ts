@@ -204,6 +204,83 @@ describe('Ordens de serviço (e2e)', () => {
       expect(order.status).toBe('RECEIVED');
     });
 
+    it('abre como Recebida já com serviços e peças, com baixa no estoque e o endereço da OS', async () => {
+      const stockBefore = await stockOf();
+
+      const response = await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send({
+          ...newCustomerAndVehicle(),
+          services: [serviceId],
+          parts: [{ partId, quantity: 2 }],
+        })
+        .expect(201);
+
+      const order = response.body as OrderBody;
+      orderIds.push(order.id);
+      customerIds.add(order.customerId);
+      vehicleIds.add(order.vehicleId);
+      expect(response.headers.location).toBe(`/service-orders/${order.id}`);
+      expect(order.status).toBe('RECEIVED');
+      expect(order.services).toMatchObject([{ serviceId, price: 89.9 }]);
+      expect(order.parts).toMatchObject([{ partId, quantity: 2 }]);
+      expect(order.quotes).toEqual([]);
+      expect(await stockOf()).toBe(stockBefore - 2);
+    });
+
+    it('os itens da abertura entram no orçamento ao concluir o diagnóstico', async () => {
+      const opened = await openOrder({
+        ...newCustomerAndVehicle(),
+        services: [serviceId],
+      });
+      await command(opened, 'start-diagnosis', mechanic).expect(200);
+
+      const response = await command(
+        opened,
+        'conclude-diagnosis',
+        mechanic,
+      ).expect(200);
+
+      const order = response.body as OrderBody;
+      expect(order.status).toBe('AWAITING_APPROVAL');
+      expect(order.quotes[0]?.total).toBe(89.9);
+    });
+
+    it('sem saldo de uma das peças, responde 409 e não grava nada', async () => {
+      const scarcePartId = await createPart(1);
+      const stockBefore = await stockOf();
+      const body = {
+        ...newCustomerAndVehicle(),
+        parts: [
+          { partId, quantity: 1 },
+          { partId: scarcePartId, quantity: 5 },
+        ],
+      };
+
+      await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send(body)
+        .expect(409);
+
+      expect(await stockOf()).toBe(stockBefore);
+      expect(await stockOf(scarcePartId)).toBe(1);
+      await api()
+        .get('/customers/search')
+        .query({ document: body.customer.document })
+        .set(auth(attendant))
+        .expect(404);
+    });
+
+    it('responde 404 para serviço inexistente no catálogo', async () => {
+      await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send({ ...newCustomerAndVehicle(), services: [randomUUID()] })
+        .expect(404);
+    });
+
     it('recusa uma segunda OS aberta, mesmo só com documento e placa', async () => {
       const body = newCustomerAndVehicle();
       await openOrder(body);
@@ -238,6 +315,11 @@ describe('Ordens de serviço (e2e)', () => {
         'campo desconhecido no veículo aninhado',
       ],
       [{ customer: { document: generateCpf() } }, 'cliente novo sem nome'],
+      [{ services: ['nao-e-uuid'] }, 'serviço com id inválido'],
+      [
+        { parts: [{ partId: randomUUID(), quantity: 0 }] },
+        'peça sem quantidade',
+      ],
     ])('responde 400 para %s (%s)', async (override) => {
       await api()
         .post('/service-orders')
