@@ -22,18 +22,23 @@ import { Role } from '../../auth/domain/role.js';
 import type { AuthenticatedUser } from '../../auth/presentation/authenticated-user.js';
 import { CurrentUser, Roles } from '../../auth/presentation/decorators.js';
 import { ApproveQuoteUseCase } from '../application/approve-quote.use-case.js';
+import { GetServiceOrderStatusUseCase } from '../application/get-service-order-status.use-case.js';
 import { GetServiceOrderUseCase } from '../application/get-service-order.use-case.js';
 import {
   type ListServiceOrdersOutput,
   ListServiceOrdersUseCase,
 } from '../application/list-service-orders.use-case.js';
 import { RejectQuoteUseCase } from '../application/reject-quote.use-case.js';
-import type { ServiceOrderOutput } from '../application/service-order.output.js';
+import type {
+  ServiceOrderOutput,
+  ServiceOrderStatusOutput,
+} from '../application/service-order.output.js';
 import { CustomerServiceOrdersQueryDto } from './dto/customer-service-orders.query.dto.js';
 import { QuoteDecisionDto, RejectQuoteDto } from './dto/quote-decision.dto.js';
 import {
   ServiceOrderPageResponseDto,
   ServiceOrderResponseDto,
+  ServiceOrderStatusResponseDto,
 } from './dto/service-order-response.dto.js';
 
 @ApiTags('Acompanhamento do cliente')
@@ -45,6 +50,7 @@ export class CustomerServiceOrdersController {
   constructor(
     private readonly listServiceOrders: ListServiceOrdersUseCase,
     private readonly getServiceOrder: GetServiceOrderUseCase,
+    private readonly getServiceOrderStatus: GetServiceOrderStatusUseCase,
     private readonly approveQuote: ApproveQuoteUseCase,
     private readonly rejectQuote: RejectQuoteUseCase,
   ) {}
@@ -75,6 +81,17 @@ export class CustomerServiceOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ServiceOrderOutput> {
     return this.getServiceOrder.execute(id, customer.id);
+  }
+
+  @Get(':id/status')
+  @ApiOperation({ summary: 'Consulta só o status atual de uma OS do cliente' })
+  @ApiOkResponse({ type: ServiceOrderStatusResponseDto })
+  @ApiNotFoundResponse({ description: 'OS não encontrada' })
+  status(
+    @CurrentUser() customer: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ServiceOrderStatusOutput> {
+    return this.getServiceOrderStatus.execute(id, customer.id);
   }
 
   @Post(':id/approve-quote')

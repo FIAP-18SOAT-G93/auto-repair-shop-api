@@ -12,6 +12,7 @@ import { removeHelperUsers, tokenFor } from './helpers/auth.js';
 
 interface OrderBody {
   id: string;
+  number: number;
   customerId: string;
   vehicleId: string;
   trackingCode: string;
@@ -188,6 +189,21 @@ describe('Acompanhamento do cliente (e2e)', () => {
       });
     });
 
+    it('consulta só o status da própria OS', async () => {
+      const response = await api()
+        .get(`/customer/service-orders/${mariaToApprove.id}/status`)
+        .set(auth(mariaToken))
+        .expect(200);
+
+      expect(response.body).toEqual({
+        id: mariaToApprove.id,
+        number: mariaToApprove.number,
+        status: 'AWAITING_APPROVAL',
+        statusLabel: 'Aguardando aprovação',
+        statusChangedAt: expect.any(String),
+      });
+    });
+
     it('aprova o próprio orçamento', async () => {
       const response = await api()
         .post(`/customer/service-orders/${mariaToApprove.id}/approve-quote`)
@@ -224,6 +240,13 @@ describe('Acompanhamento do cliente (e2e)', () => {
         () =>
           api()
             .get(`/customer/service-orders/${joaoOrder.id}`)
+            .set(auth(mariaToken)),
+      ],
+      [
+        'consultar o status',
+        () =>
+          api()
+            .get(`/customer/service-orders/${joaoOrder.id}/status`)
             .set(auth(mariaToken)),
       ],
       [

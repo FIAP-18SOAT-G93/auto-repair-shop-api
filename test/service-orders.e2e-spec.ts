@@ -716,6 +716,44 @@ describe('Ordens de serviço (e2e)', () => {
         .expect(404);
     });
 
+    it('consulta só o status atual, que acompanha cada mudança', async () => {
+      const order = await openOrder();
+      const status = async () =>
+        (
+          await api()
+            .get(`/service-orders/${order.id}/status`)
+            .set(auth(attendant))
+            .expect(200)
+        ).body as Record<string, unknown>;
+
+      const received = await status();
+      expect(received).toEqual({
+        id: order.id,
+        number: order.number,
+        status: 'RECEIVED',
+        statusLabel: 'Recebida',
+        statusChangedAt: expect.any(String),
+      });
+
+      await command(order, 'start-diagnosis', mechanic).expect(200);
+
+      const inDiagnosis = await status();
+      expect(inDiagnosis).toMatchObject({
+        status: 'IN_DIAGNOSIS',
+        statusLabel: 'Em diagnóstico',
+      });
+      expect(
+        Date.parse(inDiagnosis.statusChangedAt as string),
+      ).toBeGreaterThanOrEqual(Date.parse(received.statusChangedAt as string));
+    });
+
+    it('responde 404 para o status de OS inexistente', async () => {
+      await api()
+        .get(`/service-orders/${randomUUID()}/status`)
+        .set(auth(mechanic))
+        .expect(404);
+    });
+
     it('bloqueia a remoção de cliente e veículo com OS aberta', async () => {
       const order = await openOrder();
 
