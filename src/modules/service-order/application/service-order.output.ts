@@ -58,6 +58,26 @@ export interface ServiceOrderSummaryOutput {
   openedAt: Date;
 }
 
+export interface ServiceOrderStatusOutput {
+  id: string;
+  number: number;
+  status: ServiceOrderStatus;
+  statusLabel: string;
+  statusChangedAt: Date;
+}
+
+export function toServiceOrderStatus(
+  order: ServiceOrder,
+): ServiceOrderStatusOutput {
+  return {
+    id: order.id,
+    number: order.number,
+    status: order.status,
+    statusLabel: STATUS_LABELS[order.status],
+    statusChangedAt: order.history.lastChangedAt,
+  };
+}
+
 export function toServiceOrderSummary(
   order: ServiceOrder,
 ): ServiceOrderSummaryOutput {

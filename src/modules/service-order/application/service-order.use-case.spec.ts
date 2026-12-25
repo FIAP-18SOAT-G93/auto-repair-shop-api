@@ -31,6 +31,7 @@ import { AverageExecutionTimeQuery } from './average-execution-time.query.js';
 import { ConcludeDiagnosisUseCase } from './conclude-diagnosis.use-case.js';
 import { DeliverServiceOrderUseCase } from './deliver-service-order.use-case.js';
 import { FinishServiceOrderUseCase } from './finish-service-order.use-case.js';
+import { GetServiceOrderStatusUseCase } from './get-service-order-status.use-case.js';
 import { GetServiceOrderUseCase } from './get-service-order.use-case.js';
 import {
   ListServiceOrdersUseCase,
@@ -135,6 +136,7 @@ function setup() {
     notifications,
     open,
     get: new GetServiceOrderUseCase(orders),
+    getStatus: new GetServiceOrderStatusUseCase(orders),
     startDiagnosis,
     addService,
     addPart,
@@ -378,6 +380,30 @@ describe('Casos de uso da OS', () => {
         ServiceOrderNotFoundError,
       );
       await expect(get.execute('inexistente')).rejects.toThrow(
+        ServiceOrderNotFoundError,
+      );
+    });
+  });
+
+  describe('GetServiceOrderStatusUseCase', () => {
+    it('informa o status atual, o rótulo e desde quando a OS está nele', async () => {
+      const { inDiagnosis, get, getStatus } = setup();
+      const id = await inDiagnosis();
+      const order = await get.execute(id);
+
+      await expect(getStatus.execute(id)).resolves.toEqual({
+        id,
+        number: order.number,
+        status: 'IN_DIAGNOSIS',
+        statusLabel: 'Em diagnóstico',
+        statusChangedAt: order.history[1].changedAt,
+      });
+    });
+
+    it('responde não encontrado para OS inexistente', async () => {
+      const { getStatus } = setup();
+
+      await expect(getStatus.execute('inexistente')).rejects.toThrow(
         ServiceOrderNotFoundError,
       );
     });
@@ -1012,6 +1038,18 @@ describe('Casos de uso da OS', () => {
       await expect(get.execute(order.id, 'outro-cliente')).rejects.toThrow(
         ServiceOrderNotFoundError,
       );
+    });
+
+    it('informa o status da OS do próprio cliente e esconde o de outro', async () => {
+      const { open, getStatus } = setup();
+      const order = await open.execute(newCustomerAndVehicle);
+
+      await expect(
+        getStatus.execute(order.id, order.customerId),
+      ).resolves.toMatchObject({ id: order.id, status: 'RECEIVED' });
+      await expect(
+        getStatus.execute(order.id, 'outro-cliente'),
+      ).rejects.toThrow(ServiceOrderNotFoundError);
     });
 
     it('aprova o orçamento do próprio cliente', async () => {

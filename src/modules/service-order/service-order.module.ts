@@ -15,6 +15,7 @@ import { AverageExecutionTimeQuery } from './application/average-execution-time.
 import { ConcludeDiagnosisUseCase } from './application/conclude-diagnosis.use-case.js';
 import { DeliverServiceOrderUseCase } from './application/deliver-service-order.use-case.js';
 import { FinishServiceOrderUseCase } from './application/finish-service-order.use-case.js';
+import { GetServiceOrderStatusUseCase } from './application/get-service-order-status.use-case.js';
 import { GetServiceOrderUseCase } from './application/get-service-order.use-case.js';
 import { ListServiceOrdersUseCase } from './application/list-service-orders.use-case.js';
 import { OpenServiceOrderUseCase } from './application/open-service-order.use-case.js';
@@ -62,6 +63,7 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
       UnitOfWork,
     ]),
     useCaseProvider(GetServiceOrderUseCase, [ServiceOrderRepository]),
+    useCaseProvider(GetServiceOrderStatusUseCase, [ServiceOrderRepository]),
     useCaseProvider(StartDiagnosisUseCase, [
       ServiceOrderRepository,
       UnitOfWork,
