@@ -57,6 +57,8 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
     useCaseProvider(OpenServiceOrderUseCase, [
       ServiceOrderRepository,
       CustomerDirectory,
+      ServiceCatalog,
+      PartStock,
       UnitOfWork,
     ]),
     useCaseProvider(GetServiceOrderUseCase, [ServiceOrderRepository]),

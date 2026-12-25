@@ -8,10 +8,17 @@ import { ServiceOrder } from '../domain/service-order.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { TrackingCode } from '../domain/tracking-code.js';
 import {
+  type PartRequest,
+  resolveOrderItems,
+  toRequestedParts,
+} from './order-items.js';
+import {
   CustomerDirectory,
   type CustomerRef,
   type VehicleRef,
 } from './ports/customer-directory.js';
+import { PartStock } from './ports/part-stock.js';
+import { ServiceCatalog } from './ports/service-catalog.js';
 import {
   type ServiceOrderOutput,
   toServiceOrderOutput,
@@ -30,17 +37,22 @@ export interface OpenServiceOrderInput {
     model?: string;
     year?: number;
   };
+  services?: readonly string[];
+  parts?: readonly PartRequest[];
 }
 
 export class OpenServiceOrderUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,
     private readonly directory: CustomerDirectory,
+    private readonly catalog: ServiceCatalog,
+    private readonly stock: PartStock,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
   execute(input: OpenServiceOrderInput): Promise<ServiceOrderOutput> {
     return this.unitOfWork.run(async () => {
+      const requestedParts = toRequestedParts(input.parts);
       const customer = await this.findOrRegisterCustomer(input.customer);
       const vehicle = await this.findOrRegisterVehicle(
         customer.id,
@@ -53,12 +65,19 @@ export class OpenServiceOrderUseCase {
         throw new VehicleHasOpenServiceOrderError();
       }
 
+      const items = await resolveOrderItems(
+        input.services ?? [],
+        requestedParts,
+        this.catalog,
+        this.stock,
+      );
       const order = ServiceOrder.open(
         {
           number: await this.orders.nextNumber(),
           trackingCode: await this.unusedTrackingCode(),
           customerId: customer.id,
           vehicleId: vehicle.id,
+          ...items,
         },
         new Date(),
       );
