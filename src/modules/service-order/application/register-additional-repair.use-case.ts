@@ -1,8 +1,11 @@
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
-import { Quantity } from '../../../shared/domain/quantity.js';
 import { ServiceOrderNotFoundError } from '../domain/service-order.errors.js';
-import type { NewPartItem, NewServiceItem } from '../domain/service-order.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
+import {
+  type PartRequest,
+  resolveOrderItems,
+  toRequestedParts,
+} from './order-items.js';
 import { PartStock } from './ports/part-stock.js';
 import { ServiceCatalog } from './ports/service-catalog.js';
 import { ServiceOrderNotifier } from './service-order-notifier.js';
@@ -14,7 +17,7 @@ import {
 export interface RegisterAdditionalRepairInput {
   serviceOrderId: string;
   services?: readonly string[];
-  parts?: readonly { partId: string; quantity: number }[];
+  parts?: readonly PartRequest[];
 }
 
 export class RegisterAdditionalRepairUseCase {
@@ -30,35 +33,18 @@ export class RegisterAdditionalRepairUseCase {
     input: RegisterAdditionalRepairInput,
   ): Promise<ServiceOrderOutput> {
     const { order, events } = await this.unitOfWork.run(async () => {
-      const requestedParts = (input.parts ?? []).map((part) => ({
-        partId: part.partId,
-        quantity: Quantity.of(part.quantity),
-      }));
+      const requestedParts = toRequestedParts(input.parts);
       const order = await this.orders.findByIdForUpdate(input.serviceOrderId);
       if (!order) throw new ServiceOrderNotFoundError();
       order.assertAcceptsAdditionalRepair();
 
-      const services: NewServiceItem[] = [];
-      for (const serviceId of input.services ?? []) {
-        const service = await this.catalog.getService(serviceId);
-        services.push({
-          serviceId: service.id,
-          name: service.name,
-          price: service.price,
-        });
-      }
-      const parts: NewPartItem[] = [];
-      for (const { partId, quantity } of requestedParts) {
-        const part = await this.stock.deduct(partId, quantity);
-        parts.push({
-          partId: part.id,
-          name: part.name,
-          unitPrice: part.unitPrice,
-          quantity,
-        });
-      }
-
-      order.registerAdditionalRepair({ services, parts }, new Date());
+      const items = await resolveOrderItems(
+        input.services ?? [],
+        requestedParts,
+        this.catalog,
+        this.stock,
+      );
+      order.registerAdditionalRepair(items, new Date());
       await this.orders.save(order);
       return { order, events: order.pullDomainEvents() };
     });
