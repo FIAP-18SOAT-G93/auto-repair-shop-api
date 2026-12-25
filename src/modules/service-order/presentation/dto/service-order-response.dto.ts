@@ -150,6 +150,14 @@ export class ServiceOrderSummaryResponseDto extends PickType(
   ] as const,
 ) {}
 
+export class ServiceOrderStatusResponseDto extends PickType(
+  ServiceOrderResponseDto,
+  ['id', 'number', 'status', 'statusLabel'] as const,
+) {
+  @ApiProperty({ description: 'Quando a OS entrou no status atual' })
+  statusChangedAt!: Date;
+}
+
 export class ServiceOrderPageResponseDto {
   @ApiProperty({ type: [ServiceOrderSummaryResponseDto] })
   items!: ServiceOrderSummaryResponseDto[];

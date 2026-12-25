@@ -46,6 +46,10 @@ export class StatusHistory {
     return this.last.to;
   }
 
+  get lastChangedAt(): Date {
+    return this.last.changedAt;
+  }
+
   get entries(): readonly StatusChange[] {
     return this.changes;
   }

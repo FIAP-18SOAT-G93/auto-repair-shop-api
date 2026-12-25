@@ -36,6 +36,14 @@ describe('StatusHistory', () => {
     });
   });
 
+  it('informa desde quando a OS está no status atual', () => {
+    expect(StatusHistory.start(at('08:00')).lastChangedAt).toEqual(at('08:00'));
+    expect(
+      historyOf(['IN_DIAGNOSIS', '09:00'], ['AWAITING_APPROVAL', '10:30'])
+        .lastChangedAt,
+    ).toEqual(at('10:30'));
+  });
+
   it('devolve um novo histórico, sem alterar o anterior', () => {
     const before = StatusHistory.start(at('08:00'));
 

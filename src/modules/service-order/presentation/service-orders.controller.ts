@@ -29,6 +29,7 @@ import { ApproveQuoteUseCase } from '../application/approve-quote.use-case.js';
 import { ConcludeDiagnosisUseCase } from '../application/conclude-diagnosis.use-case.js';
 import { DeliverServiceOrderUseCase } from '../application/deliver-service-order.use-case.js';
 import { FinishServiceOrderUseCase } from '../application/finish-service-order.use-case.js';
+import { GetServiceOrderStatusUseCase } from '../application/get-service-order-status.use-case.js';
 import { GetServiceOrderUseCase } from '../application/get-service-order.use-case.js';
 import {
   type ListServiceOrdersOutput,
@@ -37,7 +38,10 @@ import {
 import { OpenServiceOrderUseCase } from '../application/open-service-order.use-case.js';
 import { RegisterAdditionalRepairUseCase } from '../application/register-additional-repair.use-case.js';
 import { RejectQuoteUseCase } from '../application/reject-quote.use-case.js';
-import type { ServiceOrderOutput } from '../application/service-order.output.js';
+import type {
+  ServiceOrderOutput,
+  ServiceOrderStatusOutput,
+} from '../application/service-order.output.js';
 import { StartDiagnosisUseCase } from '../application/start-diagnosis.use-case.js';
 import { AddPartDto, AddServiceDto } from './dto/add-items.dto.js';
 import { AdditionalRepairDto } from './dto/additional-repair.dto.js';
@@ -47,6 +51,7 @@ import { QuoteDecisionDto, RejectQuoteDto } from './dto/quote-decision.dto.js';
 import {
   ServiceOrderPageResponseDto,
   ServiceOrderResponseDto,
+  ServiceOrderStatusResponseDto,
 } from './dto/service-order-response.dto.js';
 
 @ApiTags('Ordens de serviço')
@@ -56,6 +61,7 @@ export class ServiceOrdersController {
   constructor(
     private readonly openServiceOrder: OpenServiceOrderUseCase,
     private readonly getServiceOrder: GetServiceOrderUseCase,
+    private readonly getServiceOrderStatus: GetServiceOrderStatusUseCase,
     private readonly startDiagnosis: StartDiagnosisUseCase,
     private readonly addService: AddServiceToOrderUseCase,
     private readonly addPart: AddPartToOrderUseCase,
@@ -126,6 +132,16 @@ export class ServiceOrdersController {
   @ApiNotFoundResponse({ description: 'OS não encontrada' })
   get(@Param('id', ParseUUIDPipe) id: string): Promise<ServiceOrderOutput> {
     return this.getServiceOrder.execute(id);
+  }
+
+  @Get(':id/status')
+  @ApiOperation({ summary: 'Consulta só o status atual da OS' })
+  @ApiOkResponse({ type: ServiceOrderStatusResponseDto })
+  @ApiNotFoundResponse({ description: 'OS não encontrada' })
+  status(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ServiceOrderStatusOutput> {
+    return this.getServiceOrderStatus.execute(id);
   }
 
   @Post(':id/start-diagnosis')

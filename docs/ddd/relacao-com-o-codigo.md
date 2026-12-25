@@ -110,7 +110,8 @@ Os eventos que outras partes do sistema precisam observar viram eventos de domí
 | Lista de OS que estão abertas                  | `GET /service-orders?status=`, com filtro por cliente e período     |
 | OS finalizadas aguardando retirada             | `GET /service-orders?status=FINISHED`                               |
 | Consulta da OS: status, histórico e orçamentos | `GET /service-orders/:id`                                           |
-| Aplicativo mobile                              | `GET /customer/service-orders` e `GET /customer/service-orders/:id` |
+| Consulta só do status da OS                    | `GET /service-orders/:id/status`                                    |
+| Aplicativo mobile                              | `GET /customer/service-orders`, `GET /customer/service-orders/:id` e `GET /customer/service-orders/:id/status` |
 | Lista de peças indisponíveis                   | `GET /parts/unavailable`                                            |
 | Tempo médio de execução                        | `GET /metrics/average-execution-time`                               |
 
