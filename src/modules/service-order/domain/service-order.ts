@@ -60,6 +60,8 @@ export class ServiceOrder extends AggregateRoot {
       trackingCode: TrackingCode;
       customerId: string;
       vehicleId: string;
+      services?: readonly NewServiceItem[];
+      parts?: readonly NewPartItem[];
     },
     now: Date,
   ): ServiceOrder {
@@ -78,6 +80,8 @@ export class ServiceOrder extends AggregateRoot {
       partItems: [],
       quotes: [],
     });
+    order.pushServices(input.services ?? []);
+    order.pushParts(input.parts ?? []);
     order.addDomainEvent(
       new ServiceOrderOpened(
         order.id,

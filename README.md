@@ -140,6 +140,7 @@ stateDiagram-v2
 Qualquer outra transição é recusada pelo domínio. Regras principais:
 
 - Um veículo só pode ter uma ordem de serviço aberta (não entregue), garantido no caso de uso e por um índice único parcial no banco.
+- A ordem de serviço abre como "Recebida" e já pode trazer os serviços e as peças pedidos. Depois da abertura, novos itens só entram no diagnóstico ou num reparo adicional.
 - O preço do serviço e da peça é congelado no item quando ele entra na ordem de serviço.
 - A peça tem baixa no estoque no momento da inclusão, na mesma transação. Sem saldo, a API responde 409 e nada é gravado.
 - Cada reparo adicional gera uma nova versão do orçamento, só com os itens novos. O valor a pagar é a soma dos orçamentos aprovados.

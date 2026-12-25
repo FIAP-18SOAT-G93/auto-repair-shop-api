@@ -86,7 +86,13 @@ function setup() {
   });
 
   const notifications = new FakeNotificationGateway();
-  const open = new OpenServiceOrderUseCase(orders, directory, unitOfWork);
+  const open = new OpenServiceOrderUseCase(
+    orders,
+    directory,
+    catalog,
+    stock,
+    unitOfWork,
+  );
   const startDiagnosis = new StartDiagnosisUseCase(orders, unitOfWork);
   const addService = new AddServiceToOrderUseCase(orders, catalog, unitOfWork);
   const addPart = new AddPartToOrderUseCase(orders, stock, unitOfWork);
@@ -262,6 +268,92 @@ describe('Casos de uso da OS', () => {
       expect(second.trackingCode).not.toBe(first.trackingCode);
       expect(generate).toHaveBeenCalledTimes(2);
       generate.mockRestore();
+    });
+
+    it('abre como Recebida já com serviços e peças, dando baixa no estoque', async () => {
+      const { open, stock } = setup();
+
+      const order = await open.execute({
+        ...newCustomerAndVehicle,
+        services: ['service-alignment'],
+        parts: [{ partId: 'part-pads', quantity: 2 }],
+      });
+
+      expect(order.status).toBe('RECEIVED');
+      expect(order.services).toMatchObject([
+        { serviceId: 'service-alignment', price: 89.9, quoteVersion: 1 },
+      ]);
+      expect(order.parts).toMatchObject([
+        { partId: 'part-pads', quantity: 2, total: 299.8, quoteVersion: 1 },
+      ]);
+      expect(order.quotes).toEqual([]);
+      expect(stock.parts.get('part-pads')?.quantity.value).toBe(1);
+    });
+
+    it('os itens da abertura entram no orçamento ao concluir o diagnóstico', async () => {
+      const { open, startDiagnosis, concludeDiagnosis } = setup();
+      const opened = await open.execute({
+        ...newCustomerAndVehicle,
+        services: ['service-alignment'],
+        parts: [{ partId: 'part-fluid', quantity: 1 }],
+      });
+      await startDiagnosis.execute(opened.id);
+
+      const order = await concludeDiagnosis.execute(opened.id);
+
+      expect(order.status).toBe('AWAITING_APPROVAL');
+      expect(order.quotes[0]?.total).toBe(121.9);
+    });
+
+    it('sem saldo de uma peça, não abre a OS', async () => {
+      const { open, orders } = setup();
+
+      await expect(
+        open.execute({
+          ...newCustomerAndVehicle,
+          parts: [{ partId: 'part-pads', quantity: 4 }],
+        }),
+      ).rejects.toThrow(PartOutOfStockError);
+
+      expect(orders.orders.size).toBe(0);
+    });
+
+    it('propaga o serviço inexistente no catálogo, sem abrir a OS', async () => {
+      const { open, orders } = setup();
+
+      await expect(
+        open.execute({ ...newCustomerAndVehicle, services: ['inexistente'] }),
+      ).rejects.toThrow(ServiceNotFoundError);
+
+      expect(orders.orders.size).toBe(0);
+    });
+
+    it('recusa quantidade fracionada antes de cadastrar o cliente', async () => {
+      const { open, directory } = setup();
+
+      await expect(
+        open.execute({
+          ...newCustomerAndVehicle,
+          parts: [{ partId: 'part-pads', quantity: 1.5 }],
+        }),
+      ).rejects.toThrow(InvalidQuantityError);
+
+      expect(directory.customers.size).toBe(0);
+    });
+
+    it('com o veículo já em outra OS aberta, recusa antes de mexer no estoque', async () => {
+      const { open, stock } = setup();
+      await open.execute(newCustomerAndVehicle);
+
+      await expect(
+        open.execute({
+          customer: { document: '529.982.247-25' },
+          vehicle: { plate: 'BRA2E19' },
+          parts: [{ partId: 'part-pads', quantity: 1 }],
+        }),
+      ).rejects.toThrow(VehicleHasOpenServiceOrderError);
+
+      expect(stock.parts.get('part-pads')?.quantity.value).toBe(3);
     });
   });
 

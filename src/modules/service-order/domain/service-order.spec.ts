@@ -111,6 +111,51 @@ describe('ServiceOrder', () => {
       expect(order.pullDomainEvents()).toHaveLength(0);
     });
 
+    it('abre a OS como Recebida já com serviços e peças, com o preço congelado na versão 1', () => {
+      const order = ServiceOrder.open(
+        {
+          number: 1042,
+          trackingCode,
+          customerId: 'customer-1',
+          vehicleId: 'vehicle-1',
+          services: [alignment],
+          parts: [brakePads],
+        },
+        at('08:00'),
+      );
+
+      expect(order.status).toBe('RECEIVED');
+      expect(order.history.entries).toHaveLength(1);
+      expect(order.serviceItems).toHaveLength(1);
+      expect(order.serviceItems[0]).toMatchObject({
+        name: 'Alinhamento',
+        quoteVersion: 1,
+      });
+      expect(order.partItems[0]?.total.cents).toBe(29980);
+      expect(order.partItems[0]?.quoteVersion).toBe(1);
+      expect(order.currentQuote).toBeNull();
+    });
+
+    it('os itens da abertura entram no orçamento junto com os do diagnóstico', () => {
+      const order = ServiceOrder.open(
+        {
+          number: 1042,
+          trackingCode,
+          customerId: 'customer-1',
+          vehicleId: 'vehicle-1',
+          services: [alignment],
+        },
+        at('08:00'),
+      );
+      order.startDiagnosis(at('09:00'));
+      order.addPart(brakeFluid);
+
+      order.concludeDiagnosis(at('10:00'));
+
+      expect(order.currentQuote?.version).toBe(1);
+      expect(order.currentQuote?.total.cents).toBe(8990 + 3200);
+    });
+
     it.each([0, -1, 1.5])('rejeita número de OS %s', (number) => {
       expect(() =>
         ServiceOrder.open(

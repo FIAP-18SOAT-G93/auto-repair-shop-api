@@ -1,15 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsDefined,
   IsEmail,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { AddPartDto } from './add-items.dto.js';
 
 export class OrderCustomerDto {
   @ApiProperty({
@@ -98,4 +101,27 @@ export class OpenServiceOrderDto {
   @ValidateNested()
   @Type(() => OrderVehicleDto)
   vehicle!: OrderVehicleDto;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    description: 'Serviços do catálogo pedidos na abertura',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', {
+    each: true,
+    message: 'Cada serviço deve ser um id válido (UUID)',
+  })
+  services?: string[];
+
+  @ApiPropertyOptional({
+    type: [AddPartDto],
+    description: 'Peças e insumos pedidos na abertura, com baixa no estoque',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AddPartDto)
+  parts?: AddPartDto[];
 }

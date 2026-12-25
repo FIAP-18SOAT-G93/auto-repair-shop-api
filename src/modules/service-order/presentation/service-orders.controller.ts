@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +20,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { Role } from '../../auth/domain/role.js';
 import { Roles } from '../../auth/presentation/decorators.js';
 import { AddPartToOrderUseCase } from '../application/add-part-to-order.use-case.js';
@@ -69,17 +71,34 @@ export class ServiceOrdersController {
   @Post()
   @Roles(Role.ATTENDANT, Role.MANAGER)
   @ApiOperation({
-    summary: 'Abre uma OS, cadastrando cliente e veículo se necessário',
+    summary:
+      'Abre uma OS como Recebida, cadastrando cliente e veículo se necessário, com os serviços e peças pedidos',
   })
-  @ApiCreatedResponse({ type: ServiceOrderResponseDto })
+  @ApiCreatedResponse({
+    type: ServiceOrderResponseDto,
+    headers: {
+      Location: {
+        description: 'Endereço da OS criada',
+        schema: { type: 'string', example: '/service-orders/{id}' },
+      },
+    },
+  })
   @ApiBadRequestResponse({
-    description: 'Dados insuficientes para cadastrar cliente ou veículo',
+    description:
+      'Dados insuficientes para cadastrar cliente ou veículo, ou item inválido',
   })
+  @ApiNotFoundResponse({ description: 'Serviço ou peça não encontrado' })
   @ApiConflictResponse({
-    description: 'Veículo com OS aberta ou de outro cliente',
+    description:
+      'Veículo com OS aberta ou de outro cliente, ou peça indisponível em estoque',
   })
-  open(@Body() dto: OpenServiceOrderDto): Promise<ServiceOrderOutput> {
-    return this.openServiceOrder.execute(dto);
+  async open(
+    @Body() dto: OpenServiceOrderDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ServiceOrderOutput> {
+    const order = await this.openServiceOrder.execute(dto);
+    response.location(`/service-orders/${order.id}`);
+    return order;
   }
 
   @Get()
