@@ -660,7 +660,7 @@ describe('Ordens de serviço (e2e)', () => {
     const list = (query: Record<string, string | number>) =>
       api().get('/service-orders').query(query).set(auth(mechanic));
 
-    it('lista as OS do cliente em resumo, da mais recente para a mais antiga', async () => {
+    it('lista as OS do cliente em resumo, pela prioridade do status', async () => {
       const { first, second, customerId } = await twoOrdersOfOneCustomer();
 
       const response = await list({ customerId }).expect(200);
@@ -669,6 +669,51 @@ describe('Ordens de serviço (e2e)', () => {
       const items = response.body.items as OrderBody[];
       expect(items.map((order) => order.id)).toEqual([second.id, first.id]);
       expect(items[0]).not.toHaveProperty('services');
+    });
+
+    it('ordena por Em execução, Aguardando aprovação, Em diagnóstico e Recebida, da mais antiga para a mais nova, sem finalizadas e entregues', async () => {
+      const document = generateCpf();
+      const sameCustomer = () => ({
+        customer: { document, name: 'Cliente Prioridade E2E' },
+        vehicle: newCustomerAndVehicle().vehicle,
+      });
+      const received = await openOrder(sameCustomer());
+      const inDiagnosis = await orderInDiagnosis(sameCustomer());
+      const awaitingApproval = await orderAwaitingApproval(
+        partId,
+        sameCustomer(),
+      );
+      const inExecution = await orderInExecution(sameCustomer());
+      const finished = await orderInExecution(sameCustomer());
+      await command(finished, 'finish', mechanic).expect(200);
+      const delivered = await orderInExecution(sameCustomer());
+      await command(delivered, 'finish', mechanic).expect(200);
+      await command(delivered, 'deliver', attendant).expect(200);
+      const receivedLater = await openOrder(sameCustomer());
+      const { customerId } = received;
+      const idsOf = (response: request.Response) =>
+        (response.body.items as OrderBody[]).map((order) => order.id);
+
+      const active = await list({ customerId }).expect(200);
+      const onlyFinished = await list({
+        customerId,
+        status: 'FINISHED',
+      }).expect(200);
+      const onlyDelivered = await list({
+        customerId,
+        status: 'DELIVERED',
+      }).expect(200);
+
+      expect(active.body.total).toBe(5);
+      expect(idsOf(active)).toEqual([
+        inExecution.id,
+        awaitingApproval.id,
+        inDiagnosis.id,
+        received.id,
+        receivedLater.id,
+      ]);
+      expect(idsOf(onlyFinished)).toEqual([finished.id]);
+      expect(idsOf(onlyDelivered)).toEqual([delivered.id]);
     });
 
     it('filtra pelo status e pelo período de abertura', async () => {

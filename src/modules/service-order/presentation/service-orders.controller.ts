@@ -109,7 +109,8 @@ export class ServiceOrdersController {
 
   @Get()
   @ApiOperation({
-    summary: 'Lista as OS, da mais recente para a mais antiga, com filtros',
+    summary:
+      'Lista as OS em andamento: Em execução, Aguardando aprovação, Em diagnóstico e Recebida, da mais antiga para a mais nova',
   })
   @ApiOkResponse({ type: ServiceOrderPageResponseDto })
   @ApiBadRequestResponse({ description: 'Filtro ou paginação inválidos' })

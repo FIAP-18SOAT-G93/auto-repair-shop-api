@@ -12,7 +12,11 @@ import { ServiceOrderStatus } from '../../domain/service-order-status.js';
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class ListServiceOrdersQueryDto extends PaginationQueryDto {
-  @ApiPropertyOptional({ enum: ServiceOrderStatus })
+  @ApiPropertyOptional({
+    enum: ServiceOrderStatus,
+    description:
+      'Sem filtro, lista só as OS em andamento. Informe FINISHED ou DELIVERED para ver as finalizadas e as entregues',
+  })
   @IsOptional()
   @IsEnum(ServiceOrderStatus, { message: 'Informe um status de OS válido' })
   status?: ServiceOrderStatus;
