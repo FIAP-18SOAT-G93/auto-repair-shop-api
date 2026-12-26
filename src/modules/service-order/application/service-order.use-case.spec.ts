@@ -872,28 +872,108 @@ describe('Casos de uso da OS', () => {
       vehicle: { plate: 'ABC1234', brand: 'Fiat', model: 'Uno', year: 2015 },
     };
 
-    it('lista em resumo, da OS mais recente para a mais antiga', async () => {
+    it('lista em resumo, com a OS aberta há mais tempo primeiro', async () => {
       const { open, list } = setup();
-      await open.execute(newCustomerAndVehicle);
-      const second = await open.execute(secondVehicle);
+      const first = await open.execute(newCustomerAndVehicle);
+      await open.execute(secondVehicle);
 
       const result = await list.execute({
-        customerId: second.customerId,
+        customerId: first.customerId,
         page: 1,
         pageSize: 10,
       });
 
       expect(result.total).toBe(2);
-      expect(result.items.map((order) => order.number)).toEqual([2, 1]);
+      expect(result.items.map((order) => order.number)).toEqual([1, 2]);
       expect(result.items[0]).toEqual({
-        id: second.id,
-        number: 2,
-        customerId: second.customerId,
-        vehicleId: second.vehicleId,
+        id: first.id,
+        number: 1,
+        customerId: first.customerId,
+        vehicleId: first.vehicleId,
         status: 'RECEIVED',
         statusLabel: 'Recebida',
         openedAt: expect.any(Date),
       });
+    });
+
+    describe('prioridade de status', () => {
+      const vehicle = (plate: string): OpenServiceOrderInput => ({
+        customer: { document: '529.982.247-25', name: 'Maria da Silva' },
+        vehicle: { plate, brand: 'Fiat', model: 'Uno', year: 2015 },
+      });
+
+      async function ordersInEveryStatus() {
+        const t = setup();
+        const openFor = async (plate: string) =>
+          (await t.open.execute(vehicle(plate))).id;
+        const toAwaitingApproval = async (id: string) => {
+          await t.startDiagnosis.execute(id);
+          await t.addService.execute({
+            serviceOrderId: id,
+            serviceId: 'service-alignment',
+          });
+          await t.concludeDiagnosis.execute(id);
+        };
+
+        const received = await openFor('BRA2E19');
+        const inExecution = await openFor('ABC1234');
+        await toAwaitingApproval(inExecution);
+        await t.approve.execute({ serviceOrderId: inExecution, version: 1 });
+        const awaitingApproval = await openFor('DEF5678');
+        await toAwaitingApproval(awaitingApproval);
+        const inDiagnosis = await openFor('GHI9J01');
+        await t.startDiagnosis.execute(inDiagnosis);
+        const finished = await openFor('JKL2345');
+        await toAwaitingApproval(finished);
+        await t.reject.execute({ serviceOrderId: finished, version: 1 });
+        const delivered = await openFor('MNO6P78');
+        await toAwaitingApproval(delivered);
+        await t.reject.execute({ serviceOrderId: delivered, version: 1 });
+        await t.deliver.execute(delivered);
+        const receivedLater = await openFor('PQR1S23');
+
+        return {
+          list: t.list,
+          ids: {
+            received,
+            inExecution,
+            awaitingApproval,
+            inDiagnosis,
+            finished,
+            delivered,
+            receivedLater,
+          },
+        };
+      }
+
+      it('ordena por Em execução, Aguardando aprovação, Em diagnóstico e Recebida, sem as finalizadas e entregues', async () => {
+        const { list, ids } = await ordersInEveryStatus();
+
+        const result = await list.execute({ page: 1, pageSize: 10 });
+
+        expect(result.total).toBe(5);
+        expect(result.items.map((order) => order.id)).toEqual([
+          ids.inExecution,
+          ids.awaitingApproval,
+          ids.inDiagnosis,
+          ids.received,
+          ids.receivedLater,
+        ]);
+      });
+
+      it.each([
+        ['FINISHED', 'finished'],
+        ['DELIVERED', 'delivered'],
+      ] as const)(
+        'mostra as OS com status %s só quando o filtro pede',
+        async (status, key) => {
+          const { list, ids } = await ordersInEveryStatus();
+
+          const result = await list.execute({ status, page: 1, pageSize: 10 });
+
+          expect(result.items.map((order) => order.id)).toEqual([ids[key]]);
+        },
+      );
     });
 
     it('filtra pelo status', async () => {
@@ -918,7 +998,7 @@ describe('Casos de uso da OS', () => {
       const result = await list.execute({ page: 2, pageSize: 1 });
 
       expect(result).toMatchObject({ total: 2, page: 2, pageSize: 1 });
-      expect(result.items.map((order) => order.number)).toEqual([1]);
+      expect(result.items.map((order) => order.number)).toEqual([2]);
     });
 
     describe('período de abertura, no horário de Brasília', () => {

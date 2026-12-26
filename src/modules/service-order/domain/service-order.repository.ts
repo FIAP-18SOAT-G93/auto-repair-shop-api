@@ -3,7 +3,7 @@ import type { ServiceOrder } from './service-order.js';
 import type { TrackingCode } from './tracking-code.js';
 
 export interface ServiceOrderFilter {
-  status?: ServiceOrderStatus;
+  statuses: readonly ServiceOrderStatus[];
   customerId?: string;
   openedFrom?: Date;
   openedBefore?: Date;

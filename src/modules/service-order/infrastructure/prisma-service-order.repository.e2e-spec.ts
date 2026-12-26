@@ -7,6 +7,7 @@ import { Quantity } from '../../../shared/domain/quantity.js';
 import { validateEnv } from '../../../shared/infrastructure/config/env.validation.js';
 import { PrismaModule } from '../../../shared/infrastructure/database/prisma.module.js';
 import { PrismaTransactionHost } from '../../../shared/infrastructure/database/prisma-transaction-host.js';
+import { LISTING_PRIORITY } from '../domain/service-order-status.js';
 import { VehicleHasOpenServiceOrderError } from '../domain/service-order.errors.js';
 import { ServiceOrder } from '../domain/service-order.js';
 import { TrackingCode } from '../domain/tracking-code.js';
@@ -175,26 +176,52 @@ describe('PrismaServiceOrderRepository (integração)', () => {
   });
 
   describe('listagem', () => {
-    it('filtra por cliente e status, da OS mais recente para a mais antiga', async () => {
+    it('ordena pela prioridade do status e, dentro dele, da OS aberta há mais tempo', async () => {
       const customerId = randomUUID();
-      const first = await newOrder(randomUUID(), customerId);
-      const second = await newOrder(randomUUID(), customerId);
-      progressToExecution(second);
-      await orders.save(first);
-      await orders.save(second);
+      const received = await newOrder(randomUUID(), customerId, at('08:00'));
+      const inExecution = await newOrder(randomUUID(), customerId);
+      progressToExecution(inExecution);
+      const receivedEarlier = await newOrder(
+        randomUUID(),
+        customerId,
+        at('07:00'),
+      );
+      const delivered = await newOrder(randomUUID(), customerId);
+      deliver(delivered);
+      for (const order of [received, inExecution, receivedEarlier, delivered]) {
+        await orders.save(order);
+      }
       await orders.save(await newOrder());
 
-      const all = await orders.list({ customerId }, 1, 10);
-      const inExecution = await orders.list(
-        { customerId, status: 'IN_EXECUTION' },
+      const page = await orders.list(
+        { customerId, statuses: LISTING_PRIORITY },
         1,
         10,
       );
 
-      expect(all.total).toBe(2);
-      expect(all.items.map((order) => order.id)).toEqual([second.id, first.id]);
-      expect(inExecution.items.map((order) => order.id)).toEqual([second.id]);
-      expect(inExecution.items[0]?.serviceItems).toHaveLength(1);
+      expect(page.total).toBe(3);
+      expect(page.items.map((order) => order.id)).toEqual([
+        inExecution.id,
+        receivedEarlier.id,
+        received.id,
+      ]);
+      expect(page.items[0]?.serviceItems).toHaveLength(1);
+    });
+
+    it('filtra pelos status pedidos', async () => {
+      const customerId = randomUUID();
+      const delivered = await newOrder(randomUUID(), customerId);
+      deliver(delivered);
+      await orders.save(delivered);
+      await orders.save(await newOrder(randomUUID(), customerId));
+
+      const page = await orders.list(
+        { customerId, statuses: ['DELIVERED'] },
+        1,
+        10,
+      );
+
+      expect(page.items.map((order) => order.id)).toEqual([delivered.id]);
     });
 
     it('pagina mantendo o total', async () => {
@@ -203,7 +230,11 @@ describe('PrismaServiceOrderRepository (integração)', () => {
         await orders.save(await newOrder(randomUUID(), customerId));
       }
 
-      const secondPage = await orders.list({ customerId }, 2, 2);
+      const secondPage = await orders.list(
+        { customerId, statuses: LISTING_PRIORITY },
+        2,
+        2,
+      );
 
       expect(secondPage.total).toBe(3);
       expect(secondPage.items).toHaveLength(1);
@@ -223,6 +254,7 @@ describe('PrismaServiceOrderRepository (integração)', () => {
       const october = await orders.list(
         {
           customerId,
+          statuses: LISTING_PRIORITY,
           openedFrom: new Date('2026-10-01T00:00:00Z'),
           openedBefore: new Date('2026-11-01T00:00:00Z'),
         },
@@ -231,8 +263,8 @@ describe('PrismaServiceOrderRepository (integração)', () => {
       );
 
       expect(october.items.map((order) => order.id)).toEqual([
-        inside.id,
         atStart.id,
+        inside.id,
       ]);
     });
   });

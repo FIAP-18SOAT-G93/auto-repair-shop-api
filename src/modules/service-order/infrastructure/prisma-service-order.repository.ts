@@ -18,6 +18,12 @@ import {
 import { StatusHistory } from '../domain/status-history.js';
 import { TrackingCode } from '../domain/tracking-code.js';
 
+const LISTING_ORDER = [
+  { status: 'desc' },
+  { createdAt: 'asc' },
+  { number: 'asc' },
+] satisfies Prisma.ServiceOrderOrderByWithRelationInput[];
+
 const INCLUDE = {
   serviceItems: { orderBy: { position: 'asc' } },
   partItems: { orderBy: { position: 'asc' } },
@@ -97,7 +103,7 @@ export class PrismaServiceOrderRepository implements ServiceOrderRepository {
     pageSize: number,
   ): Promise<ServiceOrderPage> {
     const where = {
-      status: filter.status,
+      status: { in: [...filter.statuses] },
       customerId: filter.customerId,
       createdAt: { gte: filter.openedFrom, lt: filter.openedBefore },
     } satisfies Prisma.ServiceOrderWhereInput;
@@ -105,7 +111,7 @@ export class PrismaServiceOrderRepository implements ServiceOrderRepository {
       this.host.client.serviceOrder.findMany({
         where,
         include: INCLUDE,
-        orderBy: { number: 'desc' },
+        orderBy: LISTING_ORDER,
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

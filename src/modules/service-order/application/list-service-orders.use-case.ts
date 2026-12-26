@@ -1,4 +1,7 @@
-import type { ServiceOrderStatus } from '../domain/service-order-status.js';
+import {
+  LISTING_PRIORITY,
+  type ServiceOrderStatus,
+} from '../domain/service-order-status.js';
 import {
   type ServiceOrderFilter,
   ServiceOrderRepository,
@@ -54,7 +57,11 @@ export class ListServiceOrdersUseCase {
     pageSize,
   }: ListServiceOrdersInput): Promise<ListServiceOrdersOutput> {
     const { items, total } = await this.orders.list(
-      { status, customerId, ...toOpenedPeriod(openedFrom, openedTo) },
+      {
+        statuses: status ? [status] : LISTING_PRIORITY,
+        customerId,
+        ...toOpenedPeriod(openedFrom, openedTo),
+      },
       page,
       pageSize,
     );
