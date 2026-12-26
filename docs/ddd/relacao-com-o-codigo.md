@@ -107,7 +107,7 @@ Os eventos que outras partes do sistema precisam observar viram eventos de domí
 | ---------------------------------------------- | ------------------------------------------------------------------- |
 | Lista de clientes / Lista de veículos          | `GET /customers`, `GET /vehicles`                                   |
 | Lista de serviços / Lista de peças/insumos     | `GET /services`, `GET /parts`                                       |
-| Lista de OS que estão abertas                  | `GET /service-orders?status=`, com filtro por cliente e período     |
+| Lista de OS que estão abertas                  | `GET /service-orders`, pela prioridade do status (`LISTING_PRIORITY`), com filtro por status, cliente e período |
 | OS finalizadas aguardando retirada             | `GET /service-orders?status=FINISHED`                               |
 | Consulta da OS: status, histórico e orçamentos | `GET /service-orders/:id`                                           |
 | Consulta só do status da OS                    | `GET /service-orders/:id/status`                                    |
