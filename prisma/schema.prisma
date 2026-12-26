@@ -130,7 +130,7 @@ model ServiceOrder {
 
   @@unique([vehicleId], where: { deliveredAt: null })
   @@index([customerId])
-  @@index([status])
+  @@index([status(sort: Desc), createdAt])
   @@map("service_orders")
 }
 

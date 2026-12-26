@@ -28,7 +28,10 @@ import type {
   CatalogService,
   ServiceCatalog,
 } from '../application/ports/service-catalog.js';
-import { ServiceOrderStatus } from '../domain/service-order-status.js';
+import {
+  LISTING_PRIORITY,
+  ServiceOrderStatus,
+} from '../domain/service-order-status.js';
 import { VehicleHasOpenServiceOrderError } from '../domain/service-order.errors.js';
 import { ServiceOrder } from '../domain/service-order.js';
 import type { TrackingCode } from '../domain/tracking-code.js';
@@ -88,12 +91,18 @@ export class InMemoryServiceOrderRepository implements ServiceOrderRepository {
     const matches = [...this.orders.values()]
       .filter(
         (o) =>
-          (!filter.status || o.status === filter.status) &&
+          filter.statuses.includes(o.status) &&
           (!filter.customerId || o.customerId === filter.customerId) &&
           (!filter.openedFrom || o.openedAt >= filter.openedFrom) &&
           (!filter.openedBefore || o.openedAt < filter.openedBefore),
       )
-      .sort((a, b) => b.number - a.number);
+      .sort(
+        (a, b) =>
+          LISTING_PRIORITY.indexOf(a.status) -
+            LISTING_PRIORITY.indexOf(b.status) ||
+          a.openedAt.getTime() - b.openedAt.getTime() ||
+          a.number - b.number,
+      );
     const start = (page - 1) * pageSize;
     return {
       items: matches.slice(start, start + pageSize).map(copy),

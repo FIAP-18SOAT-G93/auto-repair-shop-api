@@ -224,6 +224,22 @@ describe('Acompanhamento do cliente (e2e)', () => {
       expect((response.body as OrderBody).status).toBe('FINISHED');
     });
 
+    it('a OS finalizada sai da lista, mas aparece com o filtro de status', async () => {
+      const list = (query: Record<string, string> = {}) =>
+        api()
+          .get('/customer/service-orders')
+          .query(query)
+          .set(auth(mariaToken))
+          .expect(200);
+      const idsOf = (response: request.Response) =>
+        (response.body.items as OrderBody[]).map((order) => order.id);
+
+      expect(idsOf(await list())).toEqual([mariaToApprove.id]);
+      expect(idsOf(await list({ status: 'FINISHED' }))).toEqual([
+        mariaToReject.id,
+      ]);
+    });
+
     it('não aceita o filtro de cliente, que vem do token', async () => {
       await api()
         .get('/customer/service-orders')

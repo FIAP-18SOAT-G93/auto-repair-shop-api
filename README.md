@@ -147,6 +147,7 @@ Qualquer outra transição é recusada pelo domínio. Regras principais:
 - A decisão sobre o orçamento informa a versão consultada, para que um pedido repetido ou atrasado não decida uma versão que o cliente não viu.
 - A rejeição estorna as peças do orçamento rejeitado. A do orçamento inicial finaliza a ordem de serviço sem execução, e a de um reparo adicional retoma a execução.
 - O tempo de execução soma os períodos em "Em execução" e não conta a espera pela aprovação de um reparo adicional.
+- A listagem de ordens de serviço, da equipe e do cliente, traz primeiro as "Em execução", depois as "Aguardando aprovação", as "Em diagnóstico" e as "Recebidas", da mais antiga para a mais nova. As finalizadas e as entregues só aparecem quando o filtro de status pede por elas.
 
 ## Estrutura de pastas
 

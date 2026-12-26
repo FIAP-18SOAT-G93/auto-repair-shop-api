@@ -56,7 +56,10 @@ export class CustomerServiceOrdersController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'Lista as OS do cliente autenticado' })
+  @ApiOperation({
+    summary:
+      'Lista as OS em andamento do cliente autenticado, na mesma ordem da equipe',
+  })
   @ApiOkResponse({ type: ServiceOrderPageResponseDto })
   list(
     @CurrentUser() customer: AuthenticatedUser,
