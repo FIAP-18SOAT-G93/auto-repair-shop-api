@@ -2,6 +2,7 @@ import {
   assertCanTransition,
   canTransition,
   isOpenStatus,
+  LISTING_PRIORITY,
   ServiceOrderStatus,
 } from './service-order-status.js';
 import { InvalidStatusTransitionError } from './service-order.errors.js';
@@ -56,5 +57,19 @@ describe('ServiceOrderStatus', () => {
     expect(open).toHaveLength(5);
     expect(isOpenStatus('FINISHED')).toBe(true);
     expect(isOpenStatus('DELIVERED')).toBe(false);
+  });
+
+  it('lista primeiro as OS em execução, depois as que aguardam aprovação, as em diagnóstico e as recebidas', () => {
+    expect(LISTING_PRIORITY).toEqual([
+      'IN_EXECUTION',
+      'AWAITING_APPROVAL',
+      'IN_DIAGNOSIS',
+      'RECEIVED',
+    ]);
+  });
+
+  it('deixa as finalizadas e as entregues fora da listagem', () => {
+    expect(LISTING_PRIORITY).not.toContain('FINISHED');
+    expect(LISTING_PRIORITY).not.toContain('DELIVERED');
   });
 });

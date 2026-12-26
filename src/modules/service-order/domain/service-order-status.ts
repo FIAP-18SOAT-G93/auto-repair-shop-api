@@ -21,6 +21,13 @@ export const STATUS_LABELS: Record<ServiceOrderStatus, string> = {
   DELIVERED: 'Entregue',
 };
 
+export const LISTING_PRIORITY: readonly ServiceOrderStatus[] = [
+  ServiceOrderStatus.IN_EXECUTION,
+  ServiceOrderStatus.AWAITING_APPROVAL,
+  ServiceOrderStatus.IN_DIAGNOSIS,
+  ServiceOrderStatus.RECEIVED,
+];
+
 const ALLOWED_TRANSITIONS: Record<
   ServiceOrderStatus,
   readonly ServiceOrderStatus[]
