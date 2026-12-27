@@ -10,6 +10,7 @@ const validEnv = {
   DB_NAME: 'auto_repair_shop',
   JWT_SECRET: 'a'.repeat(32),
   JWT_EXPIRES_IN: '15m',
+  QUOTE_WEBHOOK_SECRET: 'b'.repeat(32),
 };
 
 describe('validateEnv', () => {
@@ -54,23 +55,28 @@ describe('validateEnv', () => {
     );
   });
 
-  it.each(['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'])(
-    'rejeita quando %s está ausente',
-    (key) => {
-      const env: Record<string, unknown> = { ...validEnv };
-      delete env[key];
+  it.each([
+    'DB_HOST',
+    'DB_USER',
+    'DB_PASSWORD',
+    'DB_NAME',
+    'JWT_SECRET',
+    'QUOTE_WEBHOOK_SECRET',
+  ])('rejeita quando %s está ausente', (key) => {
+    const env: Record<string, unknown> = { ...validEnv };
+    delete env[key];
 
-      expect(() => validateEnv(env)).toThrow(
-        new RegExp(`${key} é obrigatória`),
+    expect(() => validateEnv(env)).toThrow(new RegExp(`${key} é obrigatória`));
+  });
+
+  it.each(['JWT_SECRET', 'QUOTE_WEBHOOK_SECRET'])(
+    'rejeita %s com menos de 32 caracteres',
+    (key) => {
+      expect(() => validateEnv({ ...validEnv, [key]: 'curto' })).toThrow(
+        new RegExp(`${key} deve ter pelo menos 32 caracteres`),
       );
     },
   );
-
-  it('rejeita JWT_SECRET com menos de 32 caracteres', () => {
-    expect(() => validateEnv({ ...validEnv, JWT_SECRET: 'curto' })).toThrow(
-      /pelo menos 32 caracteres/,
-    );
-  });
 
   it('rejeita JWT_EXPIRES_IN em formato inválido', () => {
     expect(() =>

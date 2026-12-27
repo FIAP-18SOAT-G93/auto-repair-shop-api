@@ -13,6 +13,11 @@ const requiredText = (name: string) =>
     .string({ error: `${name} é obrigatória` })
     .min(1, { error: `${name} é obrigatória` });
 
+const secret = (name: string) =>
+  z
+    .string({ error: `${name} é obrigatória` })
+    .min(32, { error: `${name} deve ter pelo menos 32 caracteres` });
+
 export const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'production', 'test'], {
@@ -28,12 +33,12 @@ export const envSchema = z.object({
   DB_PASSWORD: requiredText('DB_PASSWORD'),
   DB_NAME: requiredText('DB_NAME'),
 
-  JWT_SECRET: z
-    .string()
-    .min(32, { error: 'JWT_SECRET deve ter pelo menos 32 caracteres' }),
+  JWT_SECRET: secret('JWT_SECRET'),
   JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/, {
     error: 'JWT_EXPIRES_IN deve estar no formato número + unidade (s, m, h, d)',
   }),
+
+  QUOTE_WEBHOOK_SECRET: secret('QUOTE_WEBHOOK_SECRET'),
 });
 
 export type Env = z.infer<typeof envSchema>;
