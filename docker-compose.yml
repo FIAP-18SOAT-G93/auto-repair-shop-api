@@ -51,6 +51,7 @@ services:
       DB_NAME: ${DB_NAME}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+      QUOTE_WEBHOOK_SECRET: ${QUOTE_WEBHOOK_SECRET}
     ports:
       - '3000:3000'
     networks:

@@ -69,6 +69,7 @@ jobs:
       DB_NAME: auto_repair_shop_test
       JWT_SECRET: jwt-secret-usada-apenas-para-o-ci-0123456789
       JWT_EXPIRES_IN: 1h
+      QUOTE_WEBHOOK_SECRET: webhook-secret-usada-apenas-para-o-ci-0123456789
     steps:
       - uses: actions/checkout@v7
 

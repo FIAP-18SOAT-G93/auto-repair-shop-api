@@ -178,6 +178,13 @@ model ServiceOrderQuote {
   @@map("service_order_quotes")
 }
 
+model ProcessedExternalEvent {
+  eventId     String   @id @map("event_id") @db.VarChar(100)
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_external_events")
+}
+
 model ServiceOrderStatusChange {
   serviceOrderId String              @map("service_order_id") @db.Uuid
   position       Int

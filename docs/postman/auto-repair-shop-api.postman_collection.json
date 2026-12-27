@@ -786,7 +786,225 @@
       ]
     },
     {
-      "name": "6. Finalização e entrega",
+      "name": "6. Decisão por sistema externo (webhook)",
+      "description": "O sistema externo não usa JWT: ele assina cada requisição com o segredo combinado (variável webhookSecret, igual ao QUOTE_WEBHOOK_SECRET do .env). O script desta pasta calcula a assinatura.",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const CryptoJS = require('crypto-js');",
+              "",
+              "const timestamp = Math.floor(Date.now() / 1000).toString();",
+              "const body = pm.variables.replaceIn(pm.request.body.raw);",
+              "const secret = pm.variables.get('webhookSecret');",
+              "const hmac = CryptoJS.HmacSHA256(`${timestamp}.${body}`, secret).toString();",
+              "",
+              "pm.collectionVariables.set('webhookTimestamp', timestamp);",
+              "pm.collectionVariables.set('webhookSignature', `sha256=${hmac}`);"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Mecânico registra outro reparo adicional: v3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-orders/{{orderId}}/additional-repair",
+              "host": ["{{baseUrl}}"],
+              "path": ["service-orders", "{{orderId}}", "additional-repair"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mechanicToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"services\": [\n    \"{{brakeReview}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('reparo adicional registrado', () => pm.response.to.have.status(200));",
+                  "pm.test('orçamento v3 pendente', () => pm.expect(pm.response.json().quotes).to.have.length(3));",
+                  "pm.collectionVariables.set('webhookEventId', pm.variables.replaceIn('evt-{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro esperado: assinatura inválida (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Webhook-Timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "X-Webhook-Signature",
+                "value": "sha256=0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/quote-decisions",
+              "host": ["{{baseUrl}}"],
+              "path": ["webhooks", "quote-decisions"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{webhookEventId}}\",\n  \"serviceOrderId\": \"{{orderId}}\",\n  \"version\": 3,\n  \"decision\": \"REJECTED\",\n  \"reason\": \"Fica para a próxima revisão\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('assinatura recusada', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sistema externo avisa que o cliente rejeitou a v3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Webhook-Timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "X-Webhook-Signature",
+                "value": "{{webhookSignature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/quote-decisions",
+              "host": ["{{baseUrl}}"],
+              "path": ["webhooks", "quote-decisions"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{webhookEventId}}\",\n  \"serviceOrderId\": \"{{orderId}}\",\n  \"version\": 3,\n  \"decision\": \"REJECTED\",\n  \"reason\": \"Fica para a próxima revisão\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('decisão registrada', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sistema externo reenvia o mesmo evento: nada muda",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Webhook-Timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "X-Webhook-Signature",
+                "value": "{{webhookSignature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/quote-decisions",
+              "host": ["{{baseUrl}}"],
+              "path": ["webhooks", "quote-decisions"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{webhookEventId}}\",\n  \"serviceOrderId\": \"{{orderId}}\",\n  \"version\": 3,\n  \"decision\": \"REJECTED\",\n  \"reason\": \"Fica para a próxima revisão\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('mesma resposta', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Finalização e entrega",
       "item": [
         {
           "name": "Mecânico finaliza o serviço",
@@ -897,7 +1115,7 @@
       ]
     },
     {
-      "name": "7. Consultas da equipe",
+      "name": "8. Consultas da equipe",
       "item": [
         {
           "name": "Lista das OS entregues",
@@ -1055,7 +1273,7 @@
       ]
     },
     {
-      "name": "8. Controle de acesso",
+      "name": "9. Controle de acesso",
       "item": [
         {
           "name": "Erro esperado: mecânico não abre OS (403)",
@@ -1233,6 +1451,22 @@
     },
     {
       "key": "trackingCode",
+      "value": ""
+    },
+    {
+      "key": "webhookSecret",
+      "value": "troque-por-outro-segredo-aleatorio-de-32-caracteres"
+    },
+    {
+      "key": "webhookEventId",
+      "value": ""
+    },
+    {
+      "key": "webhookTimestamp",
+      "value": ""
+    },
+    {
+      "key": "webhookSignature",
       "value": ""
     }
   ]

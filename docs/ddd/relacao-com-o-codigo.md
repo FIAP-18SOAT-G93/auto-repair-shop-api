@@ -50,6 +50,8 @@ As rotas da equipe também aceitam o gestor (`MANAGER`).
 | Atualizar Peça/Insumo            | Gestor    | `UpdatePartUseCase`               | `PUT /parts/:id`                                                                                          |
 | Registrar Entrada de Estoque     | Gestor    | `RegisterStockEntryUseCase`       | `POST /parts/:id/stock-entry`                                                                             |
 
+A decisão do cliente também chega de um sistema externo: `ReceiveQuoteDecisionUseCase`, em `POST /webhooks/quote-decisions`, chama o `ApproveQuoteUseCase` ou o `RejectQuoteUseCase` e ignora o evento repetido.
+
 Alguns comandos do board são disparados por uma política, e não por um ator.
 
 | Comando no board            | Onde acontece                                                                                           |
@@ -103,17 +105,17 @@ Os eventos que outras partes do sistema precisam observar viram eventos de domí
 
 ## Modelos de leitura
 
-| Modelo de leitura no board                     | Rota                                                                |
-| ---------------------------------------------- | ------------------------------------------------------------------- |
-| Lista de clientes / Lista de veículos          | `GET /customers`, `GET /vehicles`                                   |
-| Lista de serviços / Lista de peças/insumos     | `GET /services`, `GET /parts`                                       |
+| Modelo de leitura no board                     | Rota                                                                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Lista de clientes / Lista de veículos          | `GET /customers`, `GET /vehicles`                                                                               |
+| Lista de serviços / Lista de peças/insumos     | `GET /services`, `GET /parts`                                                                                   |
 | Lista de OS que estão abertas                  | `GET /service-orders`, pela prioridade do status (`LISTING_PRIORITY`), com filtro por status, cliente e período |
-| OS finalizadas aguardando retirada             | `GET /service-orders?status=FINISHED`                               |
-| Consulta da OS: status, histórico e orçamentos | `GET /service-orders/:id`                                           |
-| Consulta só do status da OS                    | `GET /service-orders/:id/status`                                    |
-| Aplicativo mobile                              | `GET /customer/service-orders`, `GET /customer/service-orders/:id` e `GET /customer/service-orders/:id/status` |
-| Lista de peças indisponíveis                   | `GET /parts/unavailable`                                            |
-| Tempo médio de execução                        | `GET /metrics/average-execution-time`                               |
+| OS finalizadas aguardando retirada             | `GET /service-orders?status=FINISHED`                                                                           |
+| Consulta da OS: status, histórico e orçamentos | `GET /service-orders/:id`                                                                                       |
+| Consulta só do status da OS                    | `GET /service-orders/:id/status`                                                                                |
+| Aplicativo mobile                              | `GET /customer/service-orders`, `GET /customer/service-orders/:id` e `GET /customer/service-orders/:id/status`  |
+| Lista de peças indisponíveis                   | `GET /parts/unavailable`                                                                                        |
+| Tempo médio de execução                        | `GET /metrics/average-execution-time`                                                                           |
 
 ## Pontos de atenção
 

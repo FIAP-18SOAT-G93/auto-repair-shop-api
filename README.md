@@ -145,6 +145,7 @@ Qualquer outra transição é recusada pelo domínio. Regras principais:
 - A peça tem baixa no estoque no momento da inclusão, na mesma transação. Sem saldo, a API responde 409 e nada é gravado.
 - Cada reparo adicional gera uma nova versão do orçamento, só com os itens novos. O valor a pagar é a soma dos orçamentos aprovados.
 - A decisão sobre o orçamento informa a versão consultada, para que um pedido repetido ou atrasado não decida uma versão que o cliente não viu.
+- A decisão também pode chegar de um sistema externo, por um webhook assinado. O mesmo evento enviado de novo não decide outra vez.
 - A rejeição estorna as peças do orçamento rejeitado. A do orçamento inicial finaliza a ordem de serviço sem execução, e a de um reparo adicional retoma a execução.
 - O tempo de execução soma os períodos em "Em execução" e não conta a espera pela aprovação de um reparo adicional.
 - A listagem de ordens de serviço, da equipe e do cliente, traz primeiro as "Em execução", depois as "Aguardando aprovação", as "Em diagnóstico" e as "Recebidas", da mais antiga para a mais nova. As finalizadas e as entregues só aparecem quando o filtro de status pede por elas.
@@ -190,7 +191,7 @@ docs/
    Copy-Item .env.example .env       # Windows (PowerShell)
    ```
 
-   Troque o `JWT_SECRET` por um valor aleatório de pelo menos 32 caracteres e, se quiser, o `DB_PASSWORD`. O comando para gerar um segredo está no próprio `.env.example`.
+   Troque o `JWT_SECRET` e o `QUOTE_WEBHOOK_SECRET` por valores aleatórios diferentes, de pelo menos 32 caracteres, e, se quiser, o `DB_PASSWORD`. O comando para gerar um segredo está no próprio `.env.example`.
 
 2. Confira se as portas `5432` (PostgreSQL) e `3000` (API) estão livres.
 
@@ -233,17 +234,18 @@ A API lê a conexão das variáveis de banco do `.env`.
 
 ### Variáveis de ambiente
 
-| Variável         | Descrição                                   | Padrão        |
-| ---------------- | ------------------------------------------- | ------------- |
-| `NODE_ENV`       | `development`, `production` ou `test`       | `development` |
-| `PORT`           | porta da API                                | `3000`        |
-| `DB_HOST`        | host do PostgreSQL                          | —             |
-| `DB_PORT`        | porta do PostgreSQL                         | `5432`        |
-| `DB_USER`        | usuário do banco                            | —             |
-| `DB_PASSWORD`    | senha do banco                              | —             |
-| `DB_NAME`        | nome do banco                               | —             |
-| `JWT_SECRET`     | segredo do JWT, com no mínimo 32 caracteres | —             |
-| `JWT_EXPIRES_IN` | validade do token (ex.: `15m`, `1h`, `7d`)  | —             |
+| Variável               | Descrição                                                                         | Padrão        |
+| ---------------------- | --------------------------------------------------------------------------------- | ------------- |
+| `NODE_ENV`             | `development`, `production` ou `test`                                             | `development` |
+| `PORT`                 | porta da API                                                                      | `3000`        |
+| `DB_HOST`              | host do PostgreSQL                                                                | —             |
+| `DB_PORT`              | porta do PostgreSQL                                                               | `5432`        |
+| `DB_USER`              | usuário do banco                                                                  | —             |
+| `DB_PASSWORD`          | senha do banco                                                                    | —             |
+| `DB_NAME`              | nome do banco                                                                     | —             |
+| `JWT_SECRET`           | segredo do JWT, com no mínimo 32 caracteres                                       | —             |
+| `JWT_EXPIRES_IN`       | validade do token (ex.: `15m`, `1h`, `7d`)                                        | —             |
+| `QUOTE_WEBHOOK_SECRET` | segredo que assina o webhook de decisão do orçamento, com no mínimo 32 caracteres | —             |
 
 As variáveis são validadas na inicialização. Se alguma estiver ausente ou inválida, a API não sobe e informa qual é.
 
@@ -282,6 +284,27 @@ Com a API no ar, o Swagger fica disponível em http://localhost:3000/docs, com a
 2. Entre com `POST /auth/customer`, informando o CPF/CNPJ do cliente e o código de acompanhamento (`trackingCode`).
 3. Com o token do cliente, use as rotas da seção **Acompanhamento do cliente**.
 
+**Sistema externo (webhook):**
+
+Um provedor de e-mail, WhatsApp ou outro sistema avisa a decisão do cliente com `POST /webhooks/quote-decisions`:
+
+```json
+{
+  "eventId": "evt_01JB2Q8Z6V",
+  "serviceOrderId": "8c1f0f7e-6f0b-4b52-9f0e-0d6c2f1b7a11",
+  "version": 1,
+  "decision": "REJECTED",
+  "reason": "Valor acima do esperado"
+}
+```
+
+A rota não usa JWT. Quem envia assina cada requisição com o segredo combinado (`QUOTE_WEBHOOK_SECRET`), em dois headers:
+
+- `X-Webhook-Timestamp`: o momento do envio, em segundos desde 1970 (Unix). A requisição vale por 5 minutos.
+- `X-Webhook-Signature`: `sha256=` seguido do HMAC-SHA256, em hexadecimal, de `{timestamp}.{corpo}`, com os bytes exatos do corpo.
+
+A resposta é `204`, inclusive quando o mesmo `eventId` chega de novo. Uma decisão recusada (`404` ou `409`) não fica registrada, e o evento pode ser reenviado.
+
 ### Usuários de demonstração
 
 O [seed](prisma/seed.ts) cria três usuários da equipe, todos com a senha `Oficina@123`:
@@ -296,10 +319,11 @@ Também cria seis serviços no catálogo (como troca de óleo, alinhamento e rev
 
 ### Exemplos de requisição
 
-A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection.json`](docs/postman/auto-repair-shop-api.postman_collection.json) tem o roteiro do ciclo completo de uma ordem de serviço: login da equipe, abertura, diagnóstico com baixa no estoque, aprovação pelo cliente, reparo adicional rejeitado, finalização, entrega e as consultas do gestor, além dos erros esperados (peça sem saldo, versão errada do orçamento e acesso negado).
+A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection.json`](docs/postman/auto-repair-shop-api.postman_collection.json) tem o roteiro do ciclo completo de uma ordem de serviço: login da equipe, abertura, diagnóstico com baixa no estoque, aprovação pelo cliente, reparo adicional rejeitado, decisão por webhook assinado, finalização, entrega e as consultas do gestor, além dos erros esperados (peça sem saldo, versão errada do orçamento e acesso negado).
 
 1. No Postman, use **Import** e escolha o arquivo da coleção.
-2. Com a API no ar, abra a coleção e clique em **Run** para executar as requisições em ordem.
+2. Na aba **Variables** da coleção, deixe o `webhookSecret` igual ao `QUOTE_WEBHOOK_SECRET` do seu `.env`.
+3. Com a API no ar, clique em **Run** para executar as requisições em ordem.
 
 ## Segurança
 
