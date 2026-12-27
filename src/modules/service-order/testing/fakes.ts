@@ -24,6 +24,7 @@ import type {
   DeductedPart,
   PartStock,
 } from '../application/ports/part-stock.js';
+import type { ProcessedExternalEvents } from '../application/ports/processed-external-events.js';
 import type {
   CatalogService,
   ServiceCatalog,
@@ -208,6 +209,16 @@ export class FakePartStock implements PartStock {
     const part = this.parts.get(partId);
     if (!part) return;
     this.parts.set(partId, { ...part, quantity: part.quantity.add(quantity) });
+  }
+}
+
+export class InMemoryProcessedExternalEvents implements ProcessedExternalEvents {
+  readonly eventIds = new Set<string>();
+
+  async register(eventId: string): Promise<boolean> {
+    if (this.eventIds.has(eventId)) return false;
+    this.eventIds.add(eventId);
+    return true;
   }
 }
 

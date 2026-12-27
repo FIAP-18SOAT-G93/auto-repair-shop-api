@@ -22,6 +22,7 @@ import {
   FakePartStock,
   FakeServiceCatalog,
   ImmediateUnitOfWork,
+  InMemoryProcessedExternalEvents,
   InMemoryServiceOrderRepository,
 } from '../testing/fakes.js';
 import { AddPartToOrderUseCase } from './add-part-to-order.use-case.js';
@@ -41,6 +42,7 @@ import {
   type OpenServiceOrderInput,
   OpenServiceOrderUseCase,
 } from './open-service-order.use-case.js';
+import { ReceiveQuoteDecisionUseCase } from './receive-quote-decision.use-case.js';
 import { RegisterAdditionalRepairUseCase } from './register-additional-repair.use-case.js';
 import { RejectQuoteUseCase } from './reject-quote.use-case.js';
 import { ServiceOrderNotifier } from './service-order-notifier.js';
@@ -107,6 +109,7 @@ function setup() {
     unitOfWork,
   );
   const approve = new ApproveQuoteUseCase(orders, unitOfWork);
+  const reject = new RejectQuoteUseCase(orders, stock, unitOfWork);
 
   const inDiagnosis = async () => {
     const order = await open.execute(newCustomerAndVehicle);
@@ -142,7 +145,13 @@ function setup() {
     addPart,
     concludeDiagnosis,
     approve,
-    reject: new RejectQuoteUseCase(orders, stock, unitOfWork),
+    reject,
+    receiveDecision: new ReceiveQuoteDecisionUseCase(
+      new InMemoryProcessedExternalEvents(),
+      approve,
+      reject,
+      unitOfWork,
+    ),
     registerAdditionalRepair: new RegisterAdditionalRepairUseCase(
       orders,
       catalog,
@@ -665,6 +674,83 @@ describe('Casos de uso da OS', () => {
       await expect(
         reject.execute({ serviceOrderId: id, version: 1 }),
       ).rejects.toThrow(ServiceOrderActionNotAllowedError);
+    });
+  });
+
+  describe('ReceiveQuoteDecisionUseCase', () => {
+    it('aprova o orçamento quando o sistema externo avisa a aprovação', async () => {
+      const { awaitingApproval, receiveDecision, get } = setup();
+      const id = await awaitingApproval();
+
+      await receiveDecision.execute({
+        eventId: 'evt-1',
+        serviceOrderId: id,
+        version: 1,
+        decision: 'APPROVED',
+      });
+
+      expect((await get.execute(id)).status).toBe('IN_EXECUTION');
+    });
+
+    it('rejeita com o motivo e estorna as peças', async () => {
+      const { awaitingApproval, receiveDecision, get, stock } = setup();
+      const id = await awaitingApproval();
+
+      await receiveDecision.execute({
+        eventId: 'evt-1',
+        serviceOrderId: id,
+        version: 1,
+        decision: 'REJECTED',
+        reason: 'Valor acima do esperado',
+      });
+
+      const order = await get.execute(id);
+      expect(order.status).toBe('FINISHED');
+      expect(order.quotes[0]?.rejectionReason).toBe('Valor acima do esperado');
+      expect(stock.parts.get('part-pads')?.quantity.value).toBe(3);
+    });
+
+    it('ignora o evento repetido, sem erro e sem estornar de novo', async () => {
+      const { awaitingApproval, receiveDecision, stock } = setup();
+      const event = {
+        eventId: 'evt-1',
+        serviceOrderId: await awaitingApproval(),
+        version: 1,
+        decision: 'REJECTED' as const,
+      };
+
+      await receiveDecision.execute(event);
+      await receiveDecision.execute(event);
+
+      expect(stock.parts.get('part-pads')?.quantity.value).toBe(3);
+    });
+
+    it('um evento novo sobre um orçamento já decidido é recusado', async () => {
+      const { inExecution, receiveDecision } = setup();
+      const serviceOrderId = await inExecution();
+
+      await expect(
+        receiveDecision.execute({
+          eventId: 'evt-2',
+          serviceOrderId,
+          version: 1,
+          decision: 'APPROVED',
+        }),
+      ).rejects.toThrow(ServiceOrderActionNotAllowedError);
+    });
+
+    it('recusa a decisão sobre uma versão que não é a pendente', async () => {
+      const { awaitingApproval, receiveDecision } = setup();
+      const serviceOrderId = await awaitingApproval();
+
+      await expect(
+        receiveDecision.execute({
+          eventId: 'evt-1',
+          serviceOrderId,
+          version: 2,
+          decision: 'APPROVED',
+        }),
+      ).rejects.toThrow(QuoteVersionMismatchError);
     });
   });
 
