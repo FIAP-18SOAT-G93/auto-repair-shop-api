@@ -21,7 +21,9 @@ import { ListServiceOrdersUseCase } from './application/list-service-orders.use-
 import { OpenServiceOrderUseCase } from './application/open-service-order.use-case.js';
 import { CustomerDirectory } from './application/ports/customer-directory.js';
 import { PartStock } from './application/ports/part-stock.js';
+import { ProcessedExternalEvents } from './application/ports/processed-external-events.js';
 import { ServiceCatalog } from './application/ports/service-catalog.js';
+import { ReceiveQuoteDecisionUseCase } from './application/receive-quote-decision.use-case.js';
 import { RegisterAdditionalRepairUseCase } from './application/register-additional-repair.use-case.js';
 import { RejectQuoteUseCase } from './application/reject-quote.use-case.js';
 import { ServiceOrderNotifier } from './application/service-order-notifier.js';
@@ -30,9 +32,11 @@ import { VerifyCustomerAccessUseCase } from './application/verify-customer-acces
 import { ServiceOrderRepository } from './domain/service-order.repository.js';
 import { CustomerModuleDirectory } from './infrastructure/customer-directory.adapter.js';
 import { CatalogModulePartStock } from './infrastructure/part-stock.adapter.js';
+import { PrismaProcessedExternalEvents } from './infrastructure/prisma-processed-external-events.js';
 import { CatalogModuleServiceCatalog } from './infrastructure/service-catalog.adapter.js';
 import { CustomerServiceOrdersController } from './presentation/customer-service-orders.controller.js';
 import { MetricsController } from './presentation/metrics.controller.js';
+import { QuoteDecisionWebhookController } from './presentation/quote-decision-webhook.controller.js';
 import { ServiceOrdersController } from './presentation/service-orders.controller.js';
 import { ServiceOrderPersistenceModule } from './service-order-persistence.module.js';
 
@@ -48,6 +52,7 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
   controllers: [
     ServiceOrdersController,
     CustomerServiceOrdersController,
+    QuoteDecisionWebhookController,
     MetricsController,
   ],
   providers: [
@@ -89,6 +94,12 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
       PartStock,
       UnitOfWork,
     ]),
+    useCaseProvider(ReceiveQuoteDecisionUseCase, [
+      ProcessedExternalEvents,
+      ApproveQuoteUseCase,
+      RejectQuoteUseCase,
+      UnitOfWork,
+    ]),
     useCaseProvider(RegisterAdditionalRepairUseCase, [
       ServiceOrderRepository,
       ServiceCatalog,
@@ -114,6 +125,10 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
     { provide: CustomerDirectory, useClass: CustomerModuleDirectory },
     { provide: ServiceCatalog, useClass: CatalogModuleServiceCatalog },
     { provide: PartStock, useClass: CatalogModulePartStock },
+    {
+      provide: ProcessedExternalEvents,
+      useClass: PrismaProcessedExternalEvents,
+    },
   ],
   exports: [VerifyCustomerAccessUseCase],
 })

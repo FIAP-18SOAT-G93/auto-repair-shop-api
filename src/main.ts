@@ -5,7 +5,7 @@ import type { Env } from './shared/infrastructure/config/env.validation.js';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.enableShutdownHooks();
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const swaggerConfig = new DocumentBuilder()
@@ -24,6 +24,7 @@ async function bootstrap() {
     .addTag('Métricas', 'Indicadores de desempenho para o gestor')
     .addTag('Ordens de serviço', 'Ciclo da OS, do atendimento à entrega')
     .addTag('Acompanhamento do cliente', 'Rotas do aplicativo do cliente')
+    .addTag('Webhooks', 'Avisos recebidos de sistemas externos')
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('docs', app, document);
