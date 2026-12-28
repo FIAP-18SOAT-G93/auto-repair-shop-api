@@ -1,6 +1,7 @@
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import type { Money } from '../../../shared/domain/money.js';
 import type { Quantity } from '../../../shared/domain/quantity.js';
+import type { ServiceOrderStatus } from './service-order-status.js';
 
 export interface PartToReverse {
   partId: string;
@@ -15,6 +16,16 @@ export class ServiceOrderOpened implements DomainEvent {
     readonly number: number,
     readonly customerId: string,
     readonly vehicleId: string,
+    readonly occurredAt: Date,
+  ) {}
+}
+
+export class ServiceOrderStatusChanged implements DomainEvent {
+  readonly eventName = 'ServiceOrderStatusChanged';
+
+  constructor(
+    readonly serviceOrderId: string,
+    readonly status: ServiceOrderStatus,
     readonly occurredAt: Date,
   ) {}
 }

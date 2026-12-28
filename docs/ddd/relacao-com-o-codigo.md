@@ -54,54 +54,54 @@ A decisão do cliente também chega de um sistema externo: `ReceiveQuoteDecision
 
 Alguns comandos do board são disparados por uma política, e não por um ator.
 
-| Comando no board            | Onde acontece                                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Gerar Orçamento             | `ServiceOrder.concludeDiagnosis()` e `ServiceOrder.registerAdditionalRepair()`, com o `QuoteCalculator` |
-| Enviar Orçamento ao Cliente | `ServiceOrderNotifier`, ao receber `QuoteGenerated`, chama o `NotificationGateway`                      |
-| Iniciar Execução            | `ServiceOrder.approve()` muda o status para `IN_EXECUTION`                                              |
-| Realizar Baixa do Estoque   | `DeductStockUseCase`, chamado pelo `AddPartToOrderUseCase` pela porta `PartStock`, na mesma transação   |
-| Realizar Estorno do Estoque | `ReverseStockUseCase`, chamado pelo `RejectQuoteUseCase` para cada peça do evento `QuoteRejected`       |
-| Registrar Tempo de Execução | É calculado a partir do `StatusHistory` (`ServiceOrder.getExecutionTime()`)                             |
-| Notificar Cliente           | `ServiceOrderNotifier` e `NotificationGateway` (`LoggerNotificationGateway`)                            |
+| Comando no board            | Onde acontece                                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Gerar Orçamento             | `ServiceOrder.concludeDiagnosis()` e `ServiceOrder.registerAdditionalRepair()`, com o `QuoteCalculator`               |
+| Enviar Orçamento ao Cliente | `ServiceOrderNotifier`, ao receber `QuoteGenerated`, chama o `NotificationGateway` depois do commit                   |
+| Iniciar Execução            | `ServiceOrder.approve()` muda o status para `IN_EXECUTION`                                                            |
+| Realizar Baixa do Estoque   | `DeductStockUseCase`, chamado pelo `AddPartToOrderUseCase` pela porta `PartStock`, na mesma transação                 |
+| Realizar Estorno do Estoque | `ReverseStockUseCase`, chamado pelo `RejectQuoteUseCase` para cada peça do evento `QuoteRejected`                     |
+| Registrar Tempo de Execução | É calculado a partir do `StatusHistory` (`ServiceOrder.getExecutionTime()`)                                           |
+| Notificar Cliente           | `ServiceOrderNotifier`, a cada `ServiceOrderStatusChanged`, chama o `NotificationGateway` (`SmtpNotificationGateway`) |
 
 ## Eventos
 
 Os eventos que outras partes do sistema precisam observar viram eventos de domínio (`service-order/domain/service-order.events.ts`). Os demais aparecem como mudança de status no `StatusHistory`, como o resultado do caso de uso ou como um erro de domínio.
 
-| Evento no board                                            | No código                                                       |
-| ---------------------------------------------------------- | --------------------------------------------------------------- |
-| Ordem de Serviço Aberta                                    | evento `ServiceOrderOpened`, status `RECEIVED`                  |
-| Diagnóstico Iniciado                                       | status `IN_DIAGNOSIS`                                           |
-| Serviço Adicionado à OS / Peça Adicionada à OS             | `ServiceItem` / `PartItem` na versão pendente do orçamento      |
-| Estoque Baixado                                            | `Part.deduct()`                                                 |
-| Peça Indisponível em Estoque                               | erro `PartOutOfStockError` (409)                                |
-| Entrada de Estoque Registrada                              | `Part.restock()`                                                |
-| Diagnóstico Concluído / Orçamento Gerado                   | evento `QuoteGenerated`, status `AWAITING_APPROVAL`             |
-| Orçamento Enviado ao Cliente / Cliente Notificado          | chamada ao `NotificationGateway`                                |
-| Cliente Autenticado / Cliente Não Autenticado              | token `CUSTOMER` / erro `InvalidCustomerCredentialsError` (401) |
-| Orçamento Aprovado / Execução Iniciada                     | evento `QuoteApproved`, status `IN_EXECUTION`                   |
-| Orçamento Rejeitado / Baixa Estornada                      | evento `QuoteRejected`, `Part.reverse()`                        |
-| Reparo Adicional Identificado                              | nova versão do orçamento, evento `QuoteGenerated`               |
-| Ordem de Serviço Finalizada / Tempo de Execução Registrado | evento `ServiceOrderFinished`, status `FINISHED`                |
-| Veículo Entregue                                           | evento `ServiceOrderDelivered`, status `DELIVERED`              |
-| Cliente/Veículo Identificado ou Não Identificado           | resposta 200 ou 404 da busca por documento ou placa             |
-| Cliente/Veículo Cadastrado                                 | resposta 201 do cadastro                                        |
-| Serviço/Peça ou Insumo Cadastrado(a)                       | resposta 201 de `POST /services` ou `POST /parts`               |
-| Serviço/Peça ou Insumo Atualizado(a)                       | resposta 200 de `PUT /services/:id` ou `PUT /parts/:id`         |
+| Evento no board                                            | No código                                                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Ordem de Serviço Aberta                                    | evento `ServiceOrderOpened`, status `RECEIVED`                                                   |
+| Diagnóstico Iniciado                                       | status `IN_DIAGNOSIS`                                                                            |
+| Serviço Adicionado à OS / Peça Adicionada à OS             | `ServiceItem` / `PartItem` na versão pendente do orçamento                                       |
+| Estoque Baixado                                            | `Part.deduct()`                                                                                  |
+| Peça Indisponível em Estoque                               | erro `PartOutOfStockError` (409)                                                                 |
+| Entrada de Estoque Registrada                              | `Part.restock()`                                                                                 |
+| Diagnóstico Concluído / Orçamento Gerado                   | evento `QuoteGenerated`, status `AWAITING_APPROVAL`                                              |
+| Orçamento Enviado ao Cliente / Cliente Notificado          | chamada ao `NotificationGateway`, a partir do `QuoteGenerated` ou do `ServiceOrderStatusChanged` |
+| Cliente Autenticado / Cliente Não Autenticado              | token `CUSTOMER` / erro `InvalidCustomerCredentialsError` (401)                                  |
+| Orçamento Aprovado / Execução Iniciada                     | evento `QuoteApproved`, status `IN_EXECUTION`                                                    |
+| Orçamento Rejeitado / Baixa Estornada                      | evento `QuoteRejected`, `Part.reverse()`                                                         |
+| Reparo Adicional Identificado                              | nova versão do orçamento, evento `QuoteGenerated`                                                |
+| Ordem de Serviço Finalizada / Tempo de Execução Registrado | evento `ServiceOrderFinished`, status `FINISHED`                                                 |
+| Veículo Entregue                                           | evento `ServiceOrderDelivered`, status `DELIVERED`                                               |
+| Cliente/Veículo Identificado ou Não Identificado           | resposta 200 ou 404 da busca por documento ou placa                                              |
+| Cliente/Veículo Cadastrado                                 | resposta 201 do cadastro                                                                         |
+| Serviço/Peça ou Insumo Cadastrado(a)                       | resposta 201 de `POST /services` ou `POST /parts`                                                |
+| Serviço/Peça ou Insumo Atualizado(a)                       | resposta 200 de `PUT /services/:id` ou `PUT /parts/:id`                                          |
 
 ## Políticas
 
-| Política no board                                                                  | Onde está                                                                         |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Diminuir a quantidade no estoque da peça adicionada                                | `AddPartToOrderUseCase`, dentro do `UnitOfWork`: sem saldo, nada é gravado        |
-| Gerar orçamento automaticamente                                                    | `ServiceOrder.concludeDiagnosis()`                                                |
-| Enviar orçamento ao cliente / Notificar cliente pelo serviço de notificação        | `ServiceOrderNotifier`; uma falha na notificação é registrada e não altera a OS   |
-| Mudar a OS para o status Em execução                                               | `ServiceOrder.approve()`                                                          |
-| Estornar no estoque as peças do orçamento rejeitado                                | `RejectQuoteUseCase`, a partir do `QuoteRejected`, na mesma transação da rejeição |
-| Orçamento inicial: finalizar OS sem execução. Reparo adicional: retomar a execução | `ServiceOrder.reject()`                                                           |
-| Gerar nova versão do orçamento só com os itens adicionais                          | `ServiceOrder.registerAdditionalRepair()`                                         |
-| Registrar tempo de execução                                                        | `StatusHistory` e `AverageExecutionTimeQuery`                                     |
-| Sinalizar reposição ao gestor                                                      | `Part.isOutOfStock` e `GET /parts/unavailable`                                    |
+| Política no board                                                                  | Onde está                                                                                                        |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Diminuir a quantidade no estoque da peça adicionada                                | `AddPartToOrderUseCase`, dentro do `UnitOfWork`: sem saldo, nada é gravado                                       |
+| Gerar orçamento automaticamente                                                    | `ServiceOrder.concludeDiagnosis()`                                                                               |
+| Enviar orçamento ao cliente / Notificar cliente pelo serviço de notificação        | `ServiceOrderNotifier`, pelo `UnitOfWork.afterCommit()`; uma falha na notificação é registrada e não altera a OS |
+| Mudar a OS para o status Em execução                                               | `ServiceOrder.approve()`                                                                                         |
+| Estornar no estoque as peças do orçamento rejeitado                                | `RejectQuoteUseCase`, a partir do `QuoteRejected`, na mesma transação da rejeição                                |
+| Orçamento inicial: finalizar OS sem execução. Reparo adicional: retomar a execução | `ServiceOrder.reject()`                                                                                          |
+| Gerar nova versão do orçamento só com os itens adicionais                          | `ServiceOrder.registerAdditionalRepair()`                                                                        |
+| Registrar tempo de execução                                                        | `StatusHistory` e `AverageExecutionTimeQuery`                                                                    |
+| Sinalizar reposição ao gestor                                                      | `Part.isOutOfStock` e `GET /parts/unavailable`                                                                   |
 
 ## Modelos de leitura
 
@@ -131,7 +131,7 @@ Os eventos que outras partes do sistema precisam observar viram eventos de domí
 | PA8 rejeição                  | `ServiceOrder.reject()` e `RejectQuoteUseCase`                                                                 | `service-order.spec.ts`, `service-orders.e2e-spec.ts`                     |
 | PA9 reparo adicional          | `ServiceOrder.registerAdditionalRepair()` e `Quote.version`                                                    | `service-order.spec.ts`, `service-orders.e2e-spec.ts`                     |
 | PA10 tempo de execução        | `StatusHistory` e `AverageExecutionTimeQuery`                                                                  | `status-history.spec.ts`, `metrics.e2e-spec.ts`                           |
-| PA11 notificação              | `NotificationGateway` (camada anticorrupção) e `LoggerNotificationGateway`                                     | `service-order-notifier.spec.ts`                                          |
+| PA11 notificação              | `NotificationGateway` (camada anticorrupção), `SmtpNotificationGateway` e `LoggerNotificationGateway`          | `service-order-notifier.spec.ts`, `email-notifications.e2e-spec.ts`       |
 
 ## Diagramas C4
 

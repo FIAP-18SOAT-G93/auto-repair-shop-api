@@ -55,4 +55,64 @@ describe('PrismaUnitOfWork', () => {
       }),
     ).rejects.toThrow('falhou');
   });
+
+  describe('afterCommit()', () => {
+    it('executa a ação depois do commit e fora da transação', async () => {
+      const { prisma, transaction, host, unitOfWork } = setup();
+      const steps: string[] = [];
+      transaction.mockImplementationOnce(async (fn) => {
+        const result = await fn({});
+        steps.push('commit');
+        return result;
+      });
+
+      await unitOfWork.run(async () => {
+        unitOfWork.afterCommit(async () => {
+          steps.push('ação');
+          expect(host.client).toBe(prisma);
+        });
+        steps.push('trabalho');
+      });
+
+      expect(steps).toEqual(['trabalho', 'commit', 'ação']);
+    });
+
+    it('num run() dentro de outro, espera o commit do mais externo', async () => {
+      const { unitOfWork } = setup();
+      const steps: string[] = [];
+
+      await unitOfWork.run(async () => {
+        await unitOfWork.run(async () => {
+          unitOfWork.afterCommit(async () => {
+            steps.push('ação');
+          });
+        });
+        steps.push('fim do run() externo');
+      });
+
+      expect(steps).toEqual(['fim do run() externo', 'ação']);
+    });
+
+    it('descarta a ação quando a transação é desfeita', async () => {
+      const { unitOfWork } = setup();
+      const action = vi.fn(async () => undefined);
+
+      await expect(
+        unitOfWork.run(async () => {
+          unitOfWork.afterCommit(action);
+          throw new Error('falhou');
+        }),
+      ).rejects.toThrow('falhou');
+
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('fora de run(), é um erro de programação', () => {
+      const { unitOfWork } = setup();
+
+      expect(() => unitOfWork.afterCommit(async () => undefined)).toThrow(
+        'dentro de run()',
+      );
+    });
+  });
 });

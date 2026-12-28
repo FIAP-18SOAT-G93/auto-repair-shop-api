@@ -17,6 +17,7 @@ import { CreateCustomerUseCase } from '../../customer/application/create-custome
 import { CreateVehicleUseCase } from '../../customer/application/create-vehicle.use-case.js';
 import { FindCustomerByDocumentUseCase } from '../../customer/application/find-customer-by-document.use-case.js';
 import { FindVehicleByPlateUseCase } from '../../customer/application/find-vehicle-by-plate.use-case.js';
+import { GetCustomerUseCase } from '../../customer/application/get-customer.use-case.js';
 import { InvalidDocumentError } from '../../customer/domain/document.js';
 import {
   InMemoryCustomerRepository,
@@ -37,6 +38,7 @@ describe('Adaptadores do módulo de OS', () => {
       const vehicles = new InMemoryVehicleRepository();
       return new CustomerModuleDirectory(
         new FindCustomerByDocumentUseCase(customers),
+        new GetCustomerUseCase(customers),
         new CreateCustomerUseCase(customers),
         new FindVehicleByPlateUseCase(vehicles),
         new CreateVehicleUseCase(vehicles, customers),
@@ -71,6 +73,20 @@ describe('Adaptadores do módulo de OS', () => {
       expect(await directory.findVehicleByPlate('bra-2e19')).toEqual({
         id: vehicle.id,
         customerId: customer.id,
+      });
+    });
+
+    it('devolve o nome e o e-mail para avisar o cliente', async () => {
+      const directory = setup();
+      const { id } = await directory.registerCustomer({
+        document: '529.982.247-25',
+        name: 'Maria da Silva',
+        email: 'maria@exemplo.com',
+      });
+
+      expect(await directory.getContact(id)).toEqual({
+        name: 'Maria da Silva',
+        email: 'maria@exemplo.com',
       });
     });
 

@@ -1,22 +1,34 @@
 import type { Money } from '../domain/money.js';
 
-export interface QuoteAvailableNotification {
+export interface NotificationRecipient {
   customerId: string;
-  serviceOrderId: string;
-  total: Money;
+  name: string;
+  email: string | null;
 }
 
-export interface ServiceOrderFinishedNotification {
-  customerId: string;
-  serviceOrderId: string;
+export interface ServiceOrderNotification {
+  recipient: NotificationRecipient;
+  serviceOrderNumber: number;
+}
+
+export interface QuoteAvailableNotification extends ServiceOrderNotification {
+  total: Money;
+  isAdditionalRepair: boolean;
+}
+
+export interface StatusChangedNotification extends ServiceOrderNotification {
+  statusLabel: string;
 }
 
 /** Avisa o cliente sobre fatos da OS. */
 export abstract class NotificationGateway {
+  abstract statusChanged(
+    notification: StatusChangedNotification,
+  ): Promise<void>;
   abstract quoteAvailable(
     notification: QuoteAvailableNotification,
   ): Promise<void>;
   abstract serviceOrderFinished(
-    notification: ServiceOrderFinishedNotification,
+    notification: ServiceOrderNotification,
   ): Promise<void>;
 }

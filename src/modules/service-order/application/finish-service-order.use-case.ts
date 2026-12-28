@@ -14,17 +14,15 @@ export class FinishServiceOrderUseCase {
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async execute(serviceOrderId: string): Promise<ServiceOrderOutput> {
-    const { order, events } = await this.unitOfWork.run(async () => {
+  execute(serviceOrderId: string): Promise<ServiceOrderOutput> {
+    return this.unitOfWork.run(async () => {
       const order = await this.orders.findByIdForUpdate(serviceOrderId);
       if (!order) throw new ServiceOrderNotFoundError();
 
       order.finish(new Date());
       await this.orders.save(order);
-      return { order, events: order.pullDomainEvents() };
+      this.notifier.notifyAfterCommit(order, order.pullDomainEvents());
+      return toServiceOrderOutput(order);
     });
-
-    await this.notifier.notify(order.customerId, events);
-    return toServiceOrderOutput(order);
   }
 }

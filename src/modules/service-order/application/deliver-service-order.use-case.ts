@@ -1,6 +1,7 @@
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ServiceOrderNotFoundError } from '../domain/service-order.errors.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
+import { ServiceOrderNotifier } from './service-order-notifier.js';
 import {
   type ServiceOrderOutput,
   toServiceOrderOutput,
@@ -9,6 +10,7 @@ import {
 export class DeliverServiceOrderUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,
+    private readonly notifier: ServiceOrderNotifier,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
@@ -19,6 +21,7 @@ export class DeliverServiceOrderUseCase {
 
       order.deliver(new Date());
       await this.orders.save(order);
+      this.notifier.notifyAfterCommit(order, order.pullDomainEvents());
       return toServiceOrderOutput(order);
     });
   }

@@ -21,6 +21,15 @@ services:
       timeout: 5s
       retries: 5
 
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: auto-repair-shop-mailpit
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    networks:
+      - mail
+
   migrate:
     container_name: auto-repair-shop-migrate
     build:
@@ -52,13 +61,19 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
       QUOTE_WEBHOOK_SECRET: ${QUOTE_WEBHOOK_SECRET}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-Oficina <oficina@exemplo.com>}
     ports:
       - '3000:3000'
     networks:
       - postgres
+      - mail
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -72,6 +87,8 @@ services:
 
 networks:
   postgres:
+    driver: bridge
+  mail:
     driver: bridge
 
 volumes:

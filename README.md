@@ -117,8 +117,8 @@ A pasta `src/shared` não é um contexto delimitado e não tem regras de negóci
 | Camada           | O que tem                                                                                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain`         | as bases `Entity` e `AggregateRoot` (que guarda os eventos de domínio), a interface `DomainEvent`, os objetos de valor `Money` e `Quantity` e o `DomainError` com as suas categorias: validação, não encontrado, conflito e autenticação                            |
-| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso; `NotificationGateway`, a camada anticorrupção do aviso ao cliente; e `ApplicationLogger`, que registra falhas toleradas sem prender os casos de uso ao logger do NestJS                            |
-| `infrastructure` | o `PrismaService` e o `PrismaUnitOfWork`, que propaga a transação para os repositórios com `AsyncLocalStorage`; o filtro que converte o `DomainError` em resposta HTTP (400, 404, 409 ou 401); a validação das variáveis de ambiente; o `LoggerNotificationGateway`; o `NestApplicationLogger`; o helper `useCaseProvider` |
+| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso e guarda para depois dela o que não pode ser desfeito, como o envio de um e-mail; `NotificationGateway`, a camada anticorrupção do aviso ao cliente; e `ApplicationLogger`, que registra falhas toleradas sem prender os casos de uso ao logger do NestJS                            |
+| `infrastructure` | o `PrismaService` e o `PrismaUnitOfWork`, que propaga a transação para os repositórios com `AsyncLocalStorage`; o filtro que converte o `DomainError` em resposta HTTP (400, 404, 409 ou 401); a validação das variáveis de ambiente; o `SmtpNotificationGateway`, que envia os avisos por e-mail, e o `LoggerNotificationGateway`, usado quando não há servidor SMTP; o `NestApplicationLogger`; o helper `useCaseProvider` |
 
 O `shared` não importa nada dos módulos, e os módulos importam do `shared`. Assim, `Money` e `Quantity` têm uma única definição para o catálogo e para a ordem de serviço, e a regra que transforma um erro de domínio em status HTTP fica num lugar só.
 
@@ -146,6 +146,7 @@ Qualquer outra transição é recusada pelo domínio. Regras principais:
 - Cada reparo adicional gera uma nova versão do orçamento, só com os itens novos. O valor a pagar é a soma dos orçamentos aprovados.
 - A decisão sobre o orçamento informa a versão consultada, para que um pedido repetido ou atrasado não decida uma versão que o cliente não viu.
 - A decisão também pode chegar de um sistema externo, por um webhook assinado. O mesmo evento enviado de novo não decide outra vez.
+- O cliente recebe um e-mail a cada mudança de status, enviado só depois que a mudança é gravada. Uma falha no envio é registrada em log e não altera a ordem de serviço.
 - A rejeição estorna as peças do orçamento rejeitado. A do orçamento inicial finaliza a ordem de serviço sem execução, e a de um reparo adicional retoma a execução.
 - O tempo de execução soma os períodos em "Em execução" e não conta a espera pela aprovação de um reparo adicional.
 - A listagem de ordens de serviço, da equipe e do cliente, traz primeiro as "Em execução", depois as "Aguardando aprovação", as "Em diagnóstico" e as "Recebidas", da mais antiga para a mais nova. As finalizadas e as entregues só aparecem quando o filtro de status pede por elas.
@@ -193,7 +194,7 @@ docs/
 
    Troque o `JWT_SECRET` e o `QUOTE_WEBHOOK_SECRET` por valores aleatórios diferentes, de pelo menos 32 caracteres, e, se quiser, o `DB_PASSWORD`. O comando para gerar um segredo está no próprio `.env.example`.
 
-2. Confira se as portas `5432` (PostgreSQL) e `3000` (API) estão livres.
+2. Confira se as portas `5432` (PostgreSQL), `3000` (API), `1025` e `8025` (Mailpit) estão livres.
 
 3. Suba tudo:
 
@@ -201,17 +202,19 @@ docs/
    docker compose up --build
    ```
 
-   O Compose sobe três serviços, nesta ordem:
+   O Compose sobe quatro serviços:
 
    | Serviço    | O que faz                                                        |
    | ---------- | ---------------------------------------------------------------- |
    | `postgres` | banco PostgreSQL 18, com os dados em um volume                   |
+   | `mailpit`  | servidor de e-mail de teste, que guarda tudo e não entrega nada  |
    | `migrate`  | aplica as migrations, carrega os dados de demonstração e termina |
    | `api`      | a API, depois que o `migrate` termina com sucesso                |
 
 4. Acesse:
    - Documentação da API (Swagger): http://localhost:3000/docs
    - Saúde da API: http://localhost:3000/health
+   - E-mails enviados aos clientes (Mailpit): http://localhost:8025
 
 Para parar:
 
@@ -224,7 +227,7 @@ docker compose down -v    # remove também o volume com os dados do banco
 
 ```bash
 npm install
-docker compose up -d postgres        # ou use um PostgreSQL já instalado
+docker compose up -d postgres mailpit   # banco e servidor de e-mail de teste
 npx prisma migrate dev               # aplica as migrations
 npx prisma db seed                   # carrega os dados de demonstração
 npm run start:dev                    # API em modo watch
@@ -234,18 +237,24 @@ A API lê a conexão das variáveis de banco do `.env`.
 
 ### Variáveis de ambiente
 
-| Variável               | Descrição                                                                         | Padrão        |
-| ---------------------- | --------------------------------------------------------------------------------- | ------------- |
-| `NODE_ENV`             | `development`, `production` ou `test`                                             | `development` |
-| `PORT`                 | porta da API                                                                      | `3000`        |
-| `DB_HOST`              | host do PostgreSQL                                                                | —             |
-| `DB_PORT`              | porta do PostgreSQL                                                               | `5432`        |
-| `DB_USER`              | usuário do banco                                                                  | —             |
-| `DB_PASSWORD`          | senha do banco                                                                    | —             |
-| `DB_NAME`              | nome do banco                                                                     | —             |
-| `JWT_SECRET`           | segredo do JWT, com no mínimo 32 caracteres                                       | —             |
-| `JWT_EXPIRES_IN`       | validade do token (ex.: `15m`, `1h`, `7d`)                                        | —             |
-| `QUOTE_WEBHOOK_SECRET` | segredo que assina o webhook de decisão do orçamento, com no mínimo 32 caracteres | —             |
+| Variável                     | Descrição                                                                         | Padrão        |
+| ---------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| `NODE_ENV`                   | `development`, `production` ou `test`                                             | `development` |
+| `PORT`                       | porta da API                                                                      | `3000`        |
+| `DB_HOST`                    | host do PostgreSQL                                                                | —             |
+| `DB_PORT`                    | porta do PostgreSQL                                                               | `5432`        |
+| `DB_USER`                    | usuário do banco                                                                  | —             |
+| `DB_PASSWORD`                | senha do banco                                                                    | —             |
+| `DB_NAME`                    | nome do banco                                                                     | —             |
+| `JWT_SECRET`                 | segredo do JWT, com no mínimo 32 caracteres                                       | —             |
+| `JWT_EXPIRES_IN`             | validade do token (ex.: `15m`, `1h`, `7d`)                                        | —             |
+| `QUOTE_WEBHOOK_SECRET`       | segredo que assina o webhook de decisão do orçamento, com no mínimo 32 caracteres | —             |
+| `SMTP_HOST`                  | servidor de e-mail; sem ele, os avisos só vão para o log                          | —             |
+| `SMTP_PORT`                  | porta do servidor de e-mail                                                       | `587`         |
+| `SMTP_USER`, `SMTP_PASSWORD` | usuário e senha do servidor de e-mail, sempre juntos                              | —             |
+| `MAIL_FROM`                  | remetente dos e-mails, obrigatório com o `SMTP_HOST`                              | —             |
+
+Para enviar e-mails de verdade, é necessário rodar a API fora do Docker e trocar as variáveis `SMTP_*` pelas do provedor (Amazon SES, Gmail com senha de app ou outro). No `docker-compose.yml`, o servidor é sempre o Mailpit. Com usuário e senha, a API exige uma conexão criptografada.
 
 As variáveis são validadas na inicialização. Se alguma estiver ausente ou inválida, a API não sobe e informa qual é.
 
@@ -254,7 +263,7 @@ As variáveis são validadas na inicialização. Se alguma estiver ausente ou in
 ```bash
 npm test               # testes unitários (domínio e casos de uso, sem banco)
 npm run test:cov       # testes unitários com o relatório de cobertura
-npm run test:e2e       # testes de integração com o PostgreSQL
+npm run test:e2e       # testes de integração com o PostgreSQL e o Mailpit
 npm run lint           # verificação de lint com oxlint
 npm run typecheck      # verificação de tipos do TypeScript
 npm run format:check   # verificação de formatação com Prettier
@@ -265,7 +274,7 @@ Os testes do domínio foram escritos antes da implementação, método TDD.
 
 **Cobertura:** o `npm run test:cov` mede as pastas `domain/`, onde ficam as regras de negócio, e `application/`, onde ficam os fluxos dos casos de uso, e falha se a cobertura ficar abaixo de 80%. O relatório fica na pasta `coverage/` e também é publicado a cada execução do CI e no [SonarCloud](https://sonarcloud.io/project/overview?id=FIAP-18SOAT-G93_auto-repair-shop-api).
 
-**CI:** cada pull request roda o lint, a verificação de tipos, a formatação, o build, os testes unitários com cobertura, os testes de integração com um PostgreSQL real, a montagem das imagens Docker e as análises de segurança.
+**CI:** cada pull request roda o lint, a verificação de tipos, a formatação, o build, os testes unitários com cobertura, os testes de integração com um PostgreSQL e um Mailpit reais, a montagem das imagens Docker e as análises de segurança.
 
 ## Documentação da API
 
@@ -331,7 +340,7 @@ O [relatório de vulnerabilidades](docs/security/relatorio-vulnerabilidades.md) 
 
 ## Limitações conhecidas e evoluções
 
-- **Notificação:** o aviso ao cliente só é registrado em log. A integração com um canal externo (e-mail ou WhatsApp) fica para uma próxima versão.
+- **Notificação:** o e-mail é enviado durante a requisição, com espera limitada a poucos segundos, e não é reenviado se falhar. Uma fila com novas tentativas fica para uma próxima versão. Cliente sem e-mail cadastrado não é avisado.
 - **Pagamento:** o pagamento da ordem de serviço fica para uma próxima versão.
 - **Métricas:** o tempo médio é calculado em memória a partir das ordens de serviço finalizadas. A média por serviço usa a duração da ordem de serviço inteira, porque o sistema não registra o início e o fim de cada serviço.
 - **Segurança:** os cabeçalhos HTTP de segurança e o `--ignore-scripts` no build, apontados no relatório de vulnerabilidades, ficam para uma próxima versão.

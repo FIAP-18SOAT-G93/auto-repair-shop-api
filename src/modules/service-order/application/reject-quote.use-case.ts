@@ -3,6 +3,7 @@ import { QuoteRejected } from '../domain/service-order.events.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { orderVisibleTo } from './order-visible-to.js';
 import { PartStock } from './ports/part-stock.js';
+import { ServiceOrderNotifier } from './service-order-notifier.js';
 import {
   type ServiceOrderOutput,
   toServiceOrderOutput,
@@ -19,6 +20,7 @@ export class RejectQuoteUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,
     private readonly stock: PartStock,
+    private readonly notifier: ServiceOrderNotifier,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
@@ -37,12 +39,14 @@ export class RejectQuoteUseCase {
       order.reject(version, new Date(), reason);
       await this.orders.save(order);
 
-      for (const event of order.pullDomainEvents()) {
+      const events = order.pullDomainEvents();
+      for (const event of events) {
         if (!(event instanceof QuoteRejected)) continue;
         for (const part of event.partsToReverse) {
           await this.stock.reverse(part.partId, part.quantity);
         }
       }
+      this.notifier.notifyAfterCommit(order, events);
       return toServiceOrderOutput(order);
     });
   }
