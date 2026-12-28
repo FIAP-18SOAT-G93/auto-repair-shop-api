@@ -7,12 +7,10 @@ import {
   ServiceOrderWithoutItemsError,
 } from './service-order.errors.js';
 import {
-  QuoteApproved,
   QuoteGenerated,
   QuoteRejected,
-  ServiceOrderDelivered,
-  ServiceOrderFinished,
   ServiceOrderOpened,
+  ServiceOrderStatusChanged,
 } from './service-order.events.js';
 import { ServiceOrder } from './service-order.js';
 import { StatusHistory } from './status-history.js';
@@ -85,6 +83,12 @@ function finished(): ServiceOrder {
 const eventsOf = (order: ServiceOrder) =>
   order.pullDomainEvents().map((event) => event.eventName);
 
+const statusChangesOf = (order: ServiceOrder) =>
+  order
+    .pullDomainEvents()
+    .filter((event) => event instanceof ServiceOrderStatusChanged)
+    .map((event) => event.status);
+
 describe('ServiceOrder', () => {
   describe('abertura', () => {
     it('abre a OS como Recebida, ligada ao cliente e ao veículo', () => {
@@ -106,8 +110,9 @@ describe('ServiceOrder', () => {
 
       const events = order.pullDomainEvents();
 
-      expect(events).toHaveLength(1);
+      expect(events).toHaveLength(2);
       expect(events[0]).toBeInstanceOf(ServiceOrderOpened);
+      expect(events[1]).toBeInstanceOf(ServiceOrderStatusChanged);
       expect(order.pullDomainEvents()).toHaveLength(0);
     });
 
@@ -280,7 +285,10 @@ describe('ServiceOrder', () => {
       expect(order.status).toBe('IN_EXECUTION');
       expect(order.currentQuote?.decision).toBe('APPROVED');
       expect(order.approvedTotal.toDecimal()).toBe(389.7);
-      expect(order.pullDomainEvents()[0]).toBeInstanceOf(QuoteApproved);
+      expect(eventsOf(order)).toEqual([
+        'ServiceOrderStatusChanged',
+        'QuoteApproved',
+      ]);
     });
 
     it.each<[string, () => ServiceOrder]>([
@@ -316,9 +324,10 @@ describe('ServiceOrder', () => {
       expect(order.approvedTotal.cents).toBe(0);
       expect(order.getExecutionTime()).toBeNull();
 
-      const [event] = order.pullDomainEvents();
-      expect(event).toBeInstanceOf(QuoteRejected);
-      expect((event as QuoteRejected).partsToReverse).toEqual([
+      const event = order
+        .pullDomainEvents()
+        .find((e): e is QuoteRejected => e instanceof QuoteRejected);
+      expect(event?.partsToReverse).toEqual([
         { partId: 'part-pads', quantity: Quantity.of(2) },
       ]);
     });
@@ -381,7 +390,9 @@ describe('ServiceOrder', () => {
 
       order.reject(2, at('13:00'));
 
-      const [event] = order.pullDomainEvents() as QuoteRejected[];
+      const event = order
+        .pullDomainEvents()
+        .find((e): e is QuoteRejected => e instanceof QuoteRejected);
       expect(event?.partsToReverse).toEqual([
         { partId: 'part-fluid', quantity: Quantity.of(1) },
       ]);
@@ -473,7 +484,10 @@ describe('ServiceOrder', () => {
 
       expect(order.status).toBe('FINISHED');
       expect(order.isOpen).toBe(true);
-      expect(order.pullDomainEvents()[0]).toBeInstanceOf(ServiceOrderFinished);
+      expect(eventsOf(order)).toEqual([
+        'ServiceOrderStatusChanged',
+        'ServiceOrderFinished',
+      ]);
     });
 
     it('não finaliza uma OS aguardando aprovação', () => {
@@ -490,7 +504,10 @@ describe('ServiceOrder', () => {
 
       expect(order.status).toBe('DELIVERED');
       expect(order.isOpen).toBe(false);
-      expect(order.pullDomainEvents()[0]).toBeInstanceOf(ServiceOrderDelivered);
+      expect(eventsOf(order)).toEqual([
+        'ServiceOrderStatusChanged',
+        'ServiceOrderDelivered',
+      ]);
     });
 
     it('não entrega uma OS em execução', () => {
@@ -516,11 +533,38 @@ describe('ServiceOrder', () => {
       expect(order.getExecutionTime()).toBe(2 * HOUR);
       expect(eventsOf(order)).toEqual([
         'ServiceOrderOpened',
+        'ServiceOrderStatusChanged',
+        'ServiceOrderStatusChanged',
+        'ServiceOrderStatusChanged',
         'QuoteGenerated',
+        'ServiceOrderStatusChanged',
         'QuoteApproved',
+        'ServiceOrderStatusChanged',
         'ServiceOrderFinished',
+        'ServiceOrderStatusChanged',
         'ServiceOrderDelivered',
       ]);
+    });
+
+    it('registra um evento para cada linha do histórico, inclusive no reparo adicional', () => {
+      const order = inExecution();
+      order.registerAdditionalRepair({ services: [brakeReview] }, at('12:00'));
+      order.reject(2, at('13:00'));
+      order.finish(at('14:00'));
+      order.deliver(at('15:00'));
+
+      expect(statusChangesOf(order)).toEqual(
+        order.history.entries.map((entry) => entry.to),
+      );
+    });
+
+    it('uma transição recusada não registra evento', () => {
+      const order = awaitingApproval();
+      order.pullDomainEvents();
+
+      expect(() => order.finish(at('11:00'))).toThrow();
+
+      expect(order.pullDomainEvents()).toHaveLength(0);
     });
   });
 

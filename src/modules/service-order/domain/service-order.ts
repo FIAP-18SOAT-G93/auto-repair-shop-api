@@ -23,6 +23,7 @@ import {
   ServiceOrderDelivered,
   ServiceOrderFinished,
   ServiceOrderOpened,
+  ServiceOrderStatusChanged,
 } from './service-order.events.js';
 import { StatusHistory } from './status-history.js';
 import type { TrackingCode } from './tracking-code.js';
@@ -90,6 +91,9 @@ export class ServiceOrder extends AggregateRoot {
         input.vehicleId,
         now,
       ),
+    );
+    order.addDomainEvent(
+      new ServiceOrderStatusChanged(order.id, order.status, now),
     );
     return order;
   }
@@ -331,6 +335,7 @@ export class ServiceOrder extends AggregateRoot {
       ...this.props,
       history: this.props.history.record(status, now),
     };
+    this.addDomainEvent(new ServiceOrderStatusChanged(this.id, status, now));
   }
 
   private assertStatus(expected: ServiceOrderStatus, action: string): void {
