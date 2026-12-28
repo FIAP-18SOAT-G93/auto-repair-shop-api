@@ -18,28 +18,58 @@ const secret = (name: string) =>
     .string({ error: `${name} é obrigatória` })
     .min(32, { error: `${name} deve ter pelo menos 32 caracteres` });
 
-export const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'production', 'test'], {
-      error: 'NODE_ENV deve ser development, production ou test',
-    })
-    .default('development'),
+const optionalText = () =>
+  z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined);
 
-  PORT: port('PORT', 3000),
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'production', 'test'], {
+        error: 'NODE_ENV deve ser development, production ou test',
+      })
+      .default('development'),
 
-  DB_HOST: requiredText('DB_HOST'),
-  DB_PORT: port('DB_PORT', 5432),
-  DB_USER: requiredText('DB_USER'),
-  DB_PASSWORD: requiredText('DB_PASSWORD'),
-  DB_NAME: requiredText('DB_NAME'),
+    PORT: port('PORT', 3000),
 
-  JWT_SECRET: secret('JWT_SECRET'),
-  JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/, {
-    error: 'JWT_EXPIRES_IN deve estar no formato número + unidade (s, m, h, d)',
-  }),
+    DB_HOST: requiredText('DB_HOST'),
+    DB_PORT: port('DB_PORT', 5432),
+    DB_USER: requiredText('DB_USER'),
+    DB_PASSWORD: requiredText('DB_PASSWORD'),
+    DB_NAME: requiredText('DB_NAME'),
 
-  QUOTE_WEBHOOK_SECRET: secret('QUOTE_WEBHOOK_SECRET'),
-});
+    JWT_SECRET: secret('JWT_SECRET'),
+    JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/, {
+      error:
+        'JWT_EXPIRES_IN deve estar no formato número + unidade (s, m, h, d)',
+    }),
+
+    QUOTE_WEBHOOK_SECRET: secret('QUOTE_WEBHOOK_SECRET'),
+
+    SMTP_HOST: optionalText(),
+    SMTP_PORT: port('SMTP_PORT', 587),
+    SMTP_USER: optionalText(),
+    SMTP_PASSWORD: optionalText(),
+    MAIL_FROM: optionalText(),
+  })
+  .superRefine((env, context) => {
+    if (env.SMTP_HOST && !env.MAIL_FROM) {
+      context.addIssue({
+        code: 'custom',
+        path: ['MAIL_FROM'],
+        message: 'MAIL_FROM é obrigatória quando SMTP_HOST está definida',
+      });
+    }
+    if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['SMTP_USER'],
+        message: 'SMTP_USER e SMTP_PASSWORD devem ser informadas juntas',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

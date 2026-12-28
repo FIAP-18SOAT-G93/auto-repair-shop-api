@@ -19,6 +19,7 @@ import {
 } from './ports/customer-directory.js';
 import { PartStock } from './ports/part-stock.js';
 import { ServiceCatalog } from './ports/service-catalog.js';
+import { ServiceOrderNotifier } from './service-order-notifier.js';
 import {
   type ServiceOrderOutput,
   toServiceOrderOutput,
@@ -47,6 +48,7 @@ export class OpenServiceOrderUseCase {
     private readonly directory: CustomerDirectory,
     private readonly catalog: ServiceCatalog,
     private readonly stock: PartStock,
+    private readonly notifier: ServiceOrderNotifier,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
@@ -82,6 +84,7 @@ export class OpenServiceOrderUseCase {
         new Date(),
       );
       await this.orders.save(order);
+      this.notifier.notifyAfterCommit(order, order.pullDomainEvents());
       return toServiceOrderOutput(order);
     });
   }

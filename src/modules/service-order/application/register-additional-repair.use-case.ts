@@ -29,10 +29,8 @@ export class RegisterAdditionalRepairUseCase {
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async execute(
-    input: RegisterAdditionalRepairInput,
-  ): Promise<ServiceOrderOutput> {
-    const { order, events } = await this.unitOfWork.run(async () => {
+  execute(input: RegisterAdditionalRepairInput): Promise<ServiceOrderOutput> {
+    return this.unitOfWork.run(async () => {
       const requestedParts = toRequestedParts(input.parts);
       const order = await this.orders.findByIdForUpdate(input.serviceOrderId);
       if (!order) throw new ServiceOrderNotFoundError();
@@ -46,10 +44,8 @@ export class RegisterAdditionalRepairUseCase {
       );
       order.registerAdditionalRepair(items, new Date());
       await this.orders.save(order);
-      return { order, events: order.pullDomainEvents() };
+      this.notifier.notifyAfterCommit(order, order.pullDomainEvents());
+      return toServiceOrderOutput(order);
     });
-
-    await this.notifier.notify(order.customerId, events);
-    return toServiceOrderOutput(order);
   }
 }

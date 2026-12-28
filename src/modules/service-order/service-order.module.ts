@@ -58,6 +58,8 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
   providers: [
     useCaseProvider(ServiceOrderNotifier, [
       NotificationGateway,
+      CustomerDirectory,
+      UnitOfWork,
       ApplicationLogger,
     ]),
     useCaseProvider(OpenServiceOrderUseCase, [
@@ -65,12 +67,14 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
       CustomerDirectory,
       ServiceCatalog,
       PartStock,
+      ServiceOrderNotifier,
       UnitOfWork,
     ]),
     useCaseProvider(GetServiceOrderUseCase, [ServiceOrderRepository]),
     useCaseProvider(GetServiceOrderStatusUseCase, [ServiceOrderRepository]),
     useCaseProvider(StartDiagnosisUseCase, [
       ServiceOrderRepository,
+      ServiceOrderNotifier,
       UnitOfWork,
     ]),
     useCaseProvider(AddServiceToOrderUseCase, [
@@ -88,10 +92,15 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
       ServiceOrderNotifier,
       UnitOfWork,
     ]),
-    useCaseProvider(ApproveQuoteUseCase, [ServiceOrderRepository, UnitOfWork]),
+    useCaseProvider(ApproveQuoteUseCase, [
+      ServiceOrderRepository,
+      ServiceOrderNotifier,
+      UnitOfWork,
+    ]),
     useCaseProvider(RejectQuoteUseCase, [
       ServiceOrderRepository,
       PartStock,
+      ServiceOrderNotifier,
       UnitOfWork,
     ]),
     useCaseProvider(ReceiveQuoteDecisionUseCase, [
@@ -114,6 +123,7 @@ import { ServiceOrderPersistenceModule } from './service-order-persistence.modul
     ]),
     useCaseProvider(DeliverServiceOrderUseCase, [
       ServiceOrderRepository,
+      ServiceOrderNotifier,
       UnitOfWork,
     ]),
     useCaseProvider(ListServiceOrdersUseCase, [ServiceOrderRepository]),

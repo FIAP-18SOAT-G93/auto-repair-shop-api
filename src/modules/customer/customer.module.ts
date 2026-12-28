@@ -52,6 +52,7 @@ import { DeleteVehicleUseCase } from './application/delete-vehicle.use-case.js';
     { provide: VehicleRepository, useClass: PrismaVehicleRepository },
   ],
   exports: [
+    GetCustomerUseCase,
     FindCustomerByDocumentUseCase,
     CreateCustomerUseCase,
     FindVehicleByPlateUseCase,

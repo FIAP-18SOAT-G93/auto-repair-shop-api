@@ -89,27 +89,34 @@ function setup() {
   });
 
   const notifications = new FakeNotificationGateway();
+  const notifier = new ServiceOrderNotifier(
+    notifications,
+    directory,
+    unitOfWork,
+    new FakeApplicationLogger(),
+  );
   const open = new OpenServiceOrderUseCase(
     orders,
     directory,
     catalog,
     stock,
+    notifier,
     unitOfWork,
   );
-  const startDiagnosis = new StartDiagnosisUseCase(orders, unitOfWork);
+  const startDiagnosis = new StartDiagnosisUseCase(
+    orders,
+    notifier,
+    unitOfWork,
+  );
   const addService = new AddServiceToOrderUseCase(orders, catalog, unitOfWork);
   const addPart = new AddPartToOrderUseCase(orders, stock, unitOfWork);
-  const notifier = new ServiceOrderNotifier(
-    notifications,
-    new FakeApplicationLogger(),
-  );
   const concludeDiagnosis = new ConcludeDiagnosisUseCase(
     orders,
     notifier,
     unitOfWork,
   );
-  const approve = new ApproveQuoteUseCase(orders, unitOfWork);
-  const reject = new RejectQuoteUseCase(orders, stock, unitOfWork);
+  const approve = new ApproveQuoteUseCase(orders, notifier, unitOfWork);
+  const reject = new RejectQuoteUseCase(orders, stock, notifier, unitOfWork);
 
   const inDiagnosis = async () => {
     const order = await open.execute(newCustomerAndVehicle);
@@ -136,6 +143,7 @@ function setup() {
     directory,
     catalog,
     stock,
+    unitOfWork,
     notifications,
     open,
     get: new GetServiceOrderUseCase(orders),
@@ -160,7 +168,7 @@ function setup() {
       unitOfWork,
     ),
     finish: new FinishServiceOrderUseCase(orders, notifier, unitOfWork),
-    deliver: new DeliverServiceOrderUseCase(orders, unitOfWork),
+    deliver: new DeliverServiceOrderUseCase(orders, notifier, unitOfWork),
     list: new ListServiceOrdersUseCase(orders),
     verifyAccess: new VerifyCustomerAccessUseCase(orders, directory),
     averageExecutionTime: new AverageExecutionTimeQuery(orders),
@@ -554,8 +562,9 @@ describe('Casos de uso da OS', () => {
       ]);
       expect(notifications.quotesAvailable).toHaveLength(1);
       expect(notifications.quotesAvailable[0]).toMatchObject({
-        customerId: order.customerId,
-        serviceOrderId: id,
+        recipient: { customerId: order.customerId, name: 'Maria da Silva' },
+        serviceOrderNumber: order.number,
+        isAdditionalRepair: false,
       });
     });
 
@@ -784,6 +793,7 @@ describe('Casos de uso da OS', () => {
 
       expect(notifications.quotesAvailable).toHaveLength(2);
       expect(notifications.quotesAvailable[1]?.total.cents).toBe(21200);
+      expect(notifications.quotesAvailable[1]?.isAdditionalRepair).toBe(true);
     });
 
     it('sem saldo de uma das peças, não altera a OS', async () => {
@@ -895,7 +905,14 @@ describe('Casos de uso da OS', () => {
 
       expect(order.status).toBe('FINISHED');
       expect(notifications.ordersFinished).toEqual([
-        { customerId: order.customerId, serviceOrderId: id },
+        {
+          recipient: {
+            customerId: order.customerId,
+            name: 'Maria da Silva',
+            email: null,
+          },
+          serviceOrderNumber: order.number,
+        },
       ]);
     });
 
@@ -949,6 +966,61 @@ describe('Casos de uso da OS', () => {
       await expect(deliver.execute(id)).rejects.toThrow(
         ServiceOrderActionNotAllowedError,
       );
+    });
+  });
+
+  describe('avisos ao cliente', () => {
+    it('envia um aviso para cada mudança de status, da abertura à entrega', async () => {
+      const t = setup();
+      const id = await t.inExecution();
+      await t.registerAdditionalRepair.execute(brakesAndFluid(id));
+      await t.reject.execute({ serviceOrderId: id, version: 2 });
+      await t.finish.execute(id);
+
+      const order = await t.deliver.execute(id);
+
+      expect(
+        t.notifications.statusChanges.map((change) => change.statusLabel),
+      ).toEqual([
+        'Recebida',
+        'Em diagnóstico',
+        'Em execução',
+        'Em execução',
+        'Entregue',
+      ]);
+      expect(t.notifications.quotesAvailable).toHaveLength(2);
+      expect(t.notifications.ordersFinished).toHaveLength(1);
+      expect(order.history).toHaveLength(5 + 2 + 1);
+    });
+
+    it('avisa que a OS foi finalizada quando o orçamento inicial é rejeitado', async () => {
+      const { awaitingApproval, reject, notifications } = setup();
+      const id = await awaitingApproval();
+
+      await reject.execute({ serviceOrderId: id, version: 1 });
+
+      expect(notifications.ordersFinished).toHaveLength(1);
+    });
+
+    it('a decisão do sistema externo só avisa depois da transação inteira', async () => {
+      const t = setup();
+      const serviceOrderId = await t.awaitingApproval();
+      const noticesBefore = t.notifications.statusChanges.length;
+      const event = {
+        eventId: 'evt-1',
+        serviceOrderId,
+        version: 1,
+        decision: 'APPROVED' as const,
+      };
+
+      await expect(
+        t.unitOfWork.run(async () => {
+          await t.receiveDecision.execute(event);
+          throw new Error('a transação foi desfeita');
+        }),
+      ).rejects.toThrow('a transação foi desfeita');
+
+      expect(t.notifications.statusChanges).toHaveLength(noticesBefore);
     });
   });
 

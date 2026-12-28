@@ -3,7 +3,8 @@ import type { ApplicationLogger } from '../../../shared/application/application-
 import type {
   NotificationGateway,
   QuoteAvailableNotification,
-  ServiceOrderFinishedNotification,
+  ServiceOrderNotification,
+  StatusChangedNotification,
 } from '../../../shared/application/notification.gateway.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import type { Money } from '../../../shared/domain/money.js';
@@ -13,7 +14,9 @@ import {
   PartOutOfStockError,
 } from '../../catalog/domain/part.errors.js';
 import { ServiceNotFoundError } from '../../catalog/domain/service.errors.js';
+import { CustomerNotFoundError } from '../../customer/domain/customer.errors.js';
 import type {
+  CustomerContact,
   CustomerDirectory,
   CustomerRef,
   NewCustomer,
@@ -140,8 +143,28 @@ function copy(order: ServiceOrder): ServiceOrder {
 }
 
 export class ImmediateUnitOfWork implements UnitOfWork {
-  run<T>(work: () => Promise<T>): Promise<T> {
-    return work();
+  private pending: (() => Promise<void>)[] | null = null;
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.pending) return work();
+
+    const actions: (() => Promise<void>)[] = [];
+    this.pending = actions;
+    let result: T;
+    try {
+      result = await work();
+    } finally {
+      this.pending = null;
+    }
+    for (const action of actions) await action();
+    return result;
+  }
+
+  afterCommit(action: () => Promise<void>): void {
+    if (!this.pending) {
+      throw new Error('afterCommit() só pode ser chamado dentro de run()');
+    }
+    this.pending.push(action);
   }
 }
 
@@ -150,14 +173,25 @@ const plateKey = (plate: string) => plate.replace(/[-\s]/g, '').toUpperCase();
 
 export class FakeCustomerDirectory implements CustomerDirectory {
   readonly customers = new Map<string, CustomerRef>();
+  readonly contacts = new Map<string, CustomerContact>();
   readonly vehicles = new Map<string, VehicleRef>();
 
   async findCustomerByDocument(document: string): Promise<CustomerRef | null> {
     return this.customers.get(digits(document)) ?? null;
   }
 
+  async getContact(customerId: string): Promise<CustomerContact> {
+    const contact = this.contacts.get(customerId);
+    if (!contact) throw new CustomerNotFoundError();
+    return contact;
+  }
+
   async registerCustomer(input: NewCustomer): Promise<CustomerRef> {
     const customer = { id: randomUUID() };
+    this.contacts.set(customer.id, {
+      name: input.name,
+      email: input.email ?? null,
+    });
     this.customers.set(digits(input.document), customer);
     return customer;
   }
@@ -223,14 +257,19 @@ export class InMemoryProcessedExternalEvents implements ProcessedExternalEvents 
 }
 
 export class FakeNotificationGateway implements NotificationGateway {
+  readonly statusChanges: StatusChangedNotification[] = [];
   readonly quotesAvailable: QuoteAvailableNotification[] = [];
-  readonly ordersFinished: ServiceOrderFinishedNotification[] = [];
+  readonly ordersFinished: ServiceOrderNotification[] = [];
+
+  async statusChanged(notification: StatusChangedNotification) {
+    this.statusChanges.push(notification);
+  }
 
   async quoteAvailable(notification: QuoteAvailableNotification) {
     this.quotesAvailable.push(notification);
   }
 
-  async serviceOrderFinished(notification: ServiceOrderFinishedNotification) {
+  async serviceOrderFinished(notification: ServiceOrderNotification) {
     this.ordersFinished.push(notification);
   }
 }

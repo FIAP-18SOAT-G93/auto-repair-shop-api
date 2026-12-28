@@ -3,9 +3,11 @@ import { CreateCustomerUseCase } from '../../customer/application/create-custome
 import { CreateVehicleUseCase } from '../../customer/application/create-vehicle.use-case.js';
 import { FindCustomerByDocumentUseCase } from '../../customer/application/find-customer-by-document.use-case.js';
 import { FindVehicleByPlateUseCase } from '../../customer/application/find-vehicle-by-plate.use-case.js';
+import { GetCustomerUseCase } from '../../customer/application/get-customer.use-case.js';
 import { CustomerNotFoundError } from '../../customer/domain/customer.errors.js';
 import { VehicleNotFoundError } from '../../customer/domain/vehicle.errors.js';
 import {
+  type CustomerContact,
   CustomerDirectory,
   type CustomerRef,
   type NewCustomer,
@@ -17,6 +19,7 @@ import {
 export class CustomerModuleDirectory implements CustomerDirectory {
   constructor(
     private readonly findCustomer: FindCustomerByDocumentUseCase,
+    private readonly getCustomer: GetCustomerUseCase,
     private readonly createCustomer: CreateCustomerUseCase,
     private readonly findVehicle: FindVehicleByPlateUseCase,
     private readonly createVehicle: CreateVehicleUseCase,
@@ -30,6 +33,11 @@ export class CustomerModuleDirectory implements CustomerDirectory {
       if (error instanceof CustomerNotFoundError) return null;
       throw error;
     }
+  }
+
+  async getContact(customerId: string): Promise<CustomerContact> {
+    const { name, email } = await this.getCustomer.execute(customerId);
+    return { name, email };
   }
 
   async registerCustomer(input: NewCustomer): Promise<CustomerRef> {

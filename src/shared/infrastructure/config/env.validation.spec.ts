@@ -83,4 +83,37 @@ describe('validateEnv', () => {
       validateEnv({ ...validEnv, JWT_EXPIRES_IN: 'uma hora' }),
     ).toThrow(/JWT_EXPIRES_IN deve estar no formato/);
   });
+
+  describe('envio de e-mail', () => {
+    const smtp = {
+      SMTP_HOST: 'smtp.exemplo.com',
+      MAIL_FROM: 'Oficina <oficina@exemplo.com>',
+    };
+
+    it('é opcional: sem as variáveis, ou com elas vazias, o ambiente é válido', () => {
+      expect(validateEnv(validEnv).SMTP_HOST).toBeUndefined();
+      expect(
+        validateEnv({ ...validEnv, SMTP_HOST: '', SMTP_USER: '' }).SMTP_HOST,
+      ).toBeUndefined();
+    });
+
+    it('usa a porta 587 por padrão', () => {
+      expect(validateEnv({ ...validEnv, ...smtp })).toMatchObject({
+        ...smtp,
+        SMTP_PORT: 587,
+      });
+    });
+
+    it('exige o remetente quando há servidor', () => {
+      expect(() =>
+        validateEnv({ ...validEnv, SMTP_HOST: smtp.SMTP_HOST }),
+      ).toThrow(/MAIL_FROM é obrigatória/);
+    });
+
+    it.each(['SMTP_USER', 'SMTP_PASSWORD'])('rejeita só %s', (key) => {
+      expect(() =>
+        validateEnv({ ...validEnv, ...smtp, [key]: 'oficina' }),
+      ).toThrow(/devem ser informadas juntas/);
+    });
+  });
 });

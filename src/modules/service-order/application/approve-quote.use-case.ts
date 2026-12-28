@@ -1,6 +1,7 @@
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { ServiceOrderRepository } from '../domain/service-order.repository.js';
 import { orderVisibleTo } from './order-visible-to.js';
+import { ServiceOrderNotifier } from './service-order-notifier.js';
 import {
   type ServiceOrderOutput,
   toServiceOrderOutput,
@@ -15,6 +16,7 @@ export interface ApproveQuoteInput {
 export class ApproveQuoteUseCase {
   constructor(
     private readonly orders: ServiceOrderRepository,
+    private readonly notifier: ServiceOrderNotifier,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
@@ -31,6 +33,7 @@ export class ApproveQuoteUseCase {
 
       order.approve(version, new Date());
       await this.orders.save(order);
+      this.notifier.notifyAfterCommit(order, order.pullDomainEvents());
       return toServiceOrderOutput(order);
     });
   }
