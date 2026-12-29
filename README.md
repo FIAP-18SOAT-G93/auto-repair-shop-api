@@ -76,12 +76,12 @@ Aplicação é um monólito modular, o código é dividido em módulos NestJS, u
 
 ### Camadas de cada módulo
 
-| Camada           | Responsabilidade                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`         | as regras de negócio, agregados, objetos de valor, eventos e erros de domínio. É TypeScript puro, sem NestJS nem Prisma, e é testado sem banco |
+| Camada           | Responsabilidade                                                                                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`         | as regras de negócio, agregados, objetos de valor, eventos e erros de domínio. É TypeScript puro, sem NestJS nem Prisma, e é testado sem banco                          |
 | `application`    | os casos de uso que carregam os agregados, executam os comandos do domínio, gravam o resultado e controlam a transação. Também é TypeScript puro, sem NestJS nem Prisma |
-| `infrastructure` | os detalhes técnicos como repositórios com Prisma e adaptadores para os outros módulos                                                         |
-| `presentation`   | a entrada HTTP com controllers, DTOs validados e documentação do Swagger                                                                       |
+| `infrastructure` | os detalhes técnicos como repositórios com Prisma e adaptadores para os outros módulos                                                                                  |
+| `presentation`   | a entrada HTTP com controllers, DTOs validados e documentação do Swagger                                                                                                |
 
 Regras de dependência:
 
@@ -95,12 +95,12 @@ Regras de dependência:
 
 As camadas seguem a regra de dependência da Clean Architecture: as dependências apontam sempre para dentro, e um círculo interno não sabe que os externos existem.
 
-| Círculo da Clean Architecture | Camada no projeto                                                  |
-| ----------------------------- | ------------------------------------------------------------------ |
-| Entidades                     | `domain`                                                           |
-| Casos de uso                  | `application`                                                      |
+| Círculo da Clean Architecture | Camada no projeto                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| Entidades                     | `domain`                                                                       |
+| Casos de uso                  | `application`                                                                  |
 | Adaptadores de interface      | `presentation` (entrada HTTP) e `infrastructure` (Prisma, logger, notificação) |
-| Frameworks e drivers          | NestJS, Prisma, PostgreSQL                                         |
+| Frameworks e drivers          | NestJS, Prisma, PostgreSQL                                                     |
 
 Como os casos de uso não têm `@Injectable()`, o NestJS não descobre as dependências deles sozinho. Elas são declaradas no `*.module.ts` de cada módulo, a composition root, com o helper `useCaseProvider`:
 
@@ -114,10 +114,10 @@ O helper confere na compilação se a lista de dependências bate com o construt
 
 A pasta `src/shared` não é um contexto delimitado e não tem regras de negócio de nenhum módulo. Ela guarda a base que todos os módulos usam, organizada nas mesmas camadas:
 
-| Camada           | O que tem                                                                                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`         | as bases `Entity` e `AggregateRoot` (que guarda os eventos de domínio), a interface `DomainEvent`, os objetos de valor `Money` e `Quantity` e o `DomainError` com as suas categorias: validação, não encontrado, conflito e autenticação                            |
-| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso e guarda para depois dela o que não pode ser desfeito, como o envio de um e-mail; `NotificationGateway`, a camada anticorrupção do aviso ao cliente; e `ApplicationLogger`, que registra falhas toleradas sem prender os casos de uso ao logger do NestJS                            |
+| Camada           | O que tem                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`         | as bases `Entity` e `AggregateRoot` (que guarda os eventos de domínio), a interface `DomainEvent`, os objetos de valor `Money` e `Quantity` e o `DomainError` com as suas categorias: validação, não encontrado, conflito e autenticação                                                                                                                                                                                     |
+| `application`    | as portas `UnitOfWork`, que abre a transação dos casos de uso e guarda para depois dela o que não pode ser desfeito, como o envio de um e-mail; `NotificationGateway`, a camada anticorrupção do aviso ao cliente; e `ApplicationLogger`, que registra falhas toleradas sem prender os casos de uso ao logger do NestJS                                                                                                      |
 | `infrastructure` | o `PrismaService` e o `PrismaUnitOfWork`, que propaga a transação para os repositórios com `AsyncLocalStorage`; o filtro que converte o `DomainError` em resposta HTTP (400, 404, 409 ou 401); a validação das variáveis de ambiente; o `SmtpNotificationGateway`, que envia os avisos por e-mail, e o `LoggerNotificationGateway`, usado quando não há servidor SMTP; o `NestApplicationLogger`; o helper `useCaseProvider` |
 
 O `shared` não importa nada dos módulos, e os módulos importam do `shared`. Assim, `Money` e `Quantity` têm uma única definição para o catálogo e para a ordem de serviço, e a regra que transforma um erro de domínio em status HTTP fica num lugar só.
@@ -140,7 +140,7 @@ stateDiagram-v2
 Qualquer outra transição é recusada pelo domínio. Regras principais:
 
 - Um veículo só pode ter uma ordem de serviço aberta (não entregue), garantido no caso de uso e por um índice único parcial no banco.
-- A ordem de serviço abre como "Recebida" e já pode trazer os serviços e as peças pedidos. Depois da abertura, novos itens só entram no diagnóstico ou num reparo adicional.
+- A ordem de serviço abre como "Recebida", com o CPF/CNPJ de um cliente e a placa de um veículo já cadastrados, e já pode trazer os serviços e as peças pedidos. Depois da abertura, novos itens só entram no diagnóstico ou num reparo adicional.
 - O preço do serviço e da peça é congelado no item quando ele entra na ordem de serviço.
 - A peça tem baixa no estoque no momento da inclusão, na mesma transação. Sem saldo, a API responde 409 e nada é gravado.
 - Cada reparo adicional gera uma nova versão do orçamento, só com os itens novos. O valor a pagar é a soma dos orçamentos aprovados.
@@ -328,7 +328,7 @@ Também cria seis serviços no catálogo (como troca de óleo, alinhamento e rev
 
 ### Exemplos de requisição
 
-A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection.json`](docs/postman/auto-repair-shop-api.postman_collection.json) tem o roteiro do ciclo completo de uma ordem de serviço: login da equipe, abertura, diagnóstico com baixa no estoque, aprovação pelo cliente, reparo adicional rejeitado, decisão por webhook assinado, finalização, entrega e as consultas do gestor, além dos erros esperados (peça sem saldo, versão errada do orçamento e acesso negado).
+A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection.json`](docs/postman/auto-repair-shop-api.postman_collection.json) tem o roteiro do ciclo completo de uma ordem de serviço: login da equipe, cadastro do cliente e do veículo, abertura, diagnóstico com baixa no estoque, aprovação pelo cliente, reparo adicional rejeitado, decisão por webhook assinado, finalização, entrega e as consultas do gestor, além dos erros esperados (peça sem saldo, versão errada do orçamento e acesso negado).
 
 1. No Postman, use **Import** e escolha o arquivo da coleção.
 2. Na aba **Variables** da coleção, deixe o `webhookSecret` igual ao `QUOTE_WEBHOOK_SECRET` do seu `.env`.
