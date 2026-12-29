@@ -19,8 +19,6 @@ import type {
   CustomerContact,
   CustomerDirectory,
   CustomerRef,
-  NewCustomer,
-  NewVehicle,
   VehicleRef,
 } from '../application/ports/customer-directory.js';
 import type {
@@ -186,23 +184,20 @@ export class FakeCustomerDirectory implements CustomerDirectory {
     return contact;
   }
 
-  async registerCustomer(input: NewCustomer): Promise<CustomerRef> {
-    const customer = { id: randomUUID() };
-    this.contacts.set(customer.id, {
-      name: input.name,
-      email: input.email ?? null,
-    });
-    this.customers.set(digits(input.document), customer);
-    return customer;
-  }
-
   async findVehicleByPlate(plate: string): Promise<VehicleRef | null> {
     return this.vehicles.get(plateKey(plate)) ?? null;
   }
 
-  async registerVehicle(input: NewVehicle): Promise<VehicleRef> {
-    const vehicle = { id: randomUUID(), customerId: input.customerId };
-    this.vehicles.set(plateKey(input.plate), vehicle);
+  addCustomer(document: string, contact: CustomerContact): CustomerRef {
+    const customer = { id: randomUUID() };
+    this.contacts.set(customer.id, contact);
+    this.customers.set(digits(document), customer);
+    return customer;
+  }
+
+  addVehicle(plate: string, customerId: string): VehicleRef {
+    const vehicle = { id: randomUUID(), customerId };
+    this.vehicles.set(plateKey(plate), vehicle);
     return vehicle;
   }
 }

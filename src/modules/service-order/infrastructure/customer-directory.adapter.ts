@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { CreateCustomerUseCase } from '../../customer/application/create-customer.use-case.js';
-import { CreateVehicleUseCase } from '../../customer/application/create-vehicle.use-case.js';
 import { FindCustomerByDocumentUseCase } from '../../customer/application/find-customer-by-document.use-case.js';
 import { FindVehicleByPlateUseCase } from '../../customer/application/find-vehicle-by-plate.use-case.js';
 import { GetCustomerUseCase } from '../../customer/application/get-customer.use-case.js';
@@ -10,8 +8,6 @@ import {
   type CustomerContact,
   CustomerDirectory,
   type CustomerRef,
-  type NewCustomer,
-  type NewVehicle,
   type VehicleRef,
 } from '../application/ports/customer-directory.js';
 
@@ -20,9 +16,7 @@ export class CustomerModuleDirectory implements CustomerDirectory {
   constructor(
     private readonly findCustomer: FindCustomerByDocumentUseCase,
     private readonly getCustomer: GetCustomerUseCase,
-    private readonly createCustomer: CreateCustomerUseCase,
     private readonly findVehicle: FindVehicleByPlateUseCase,
-    private readonly createVehicle: CreateVehicleUseCase,
   ) {}
 
   async findCustomerByDocument(document: string): Promise<CustomerRef | null> {
@@ -40,11 +34,6 @@ export class CustomerModuleDirectory implements CustomerDirectory {
     return { name, email };
   }
 
-  async registerCustomer(input: NewCustomer): Promise<CustomerRef> {
-    const { id } = await this.createCustomer.execute(input);
-    return { id };
-  }
-
   async findVehicleByPlate(plate: string): Promise<VehicleRef | null> {
     try {
       const { id, customerId } = await this.findVehicle.execute(plate);
@@ -53,10 +42,5 @@ export class CustomerModuleDirectory implements CustomerDirectory {
       if (error instanceof VehicleNotFoundError) return null;
       throw error;
     }
-  }
-
-  async registerVehicle(input: NewVehicle): Promise<VehicleRef> {
-    const { id, customerId } = await this.createVehicle.execute(input);
-    return { id, customerId };
   }
 }

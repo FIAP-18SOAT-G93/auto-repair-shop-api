@@ -1,7 +1,8 @@
 import { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import {
-  InvalidServiceOrderError,
+  CustomerNotRegisteredError,
   VehicleHasOpenServiceOrderError,
+  VehicleNotRegisteredError,
   VehicleOwnedByAnotherCustomerError,
 } from '../domain/service-order.errors.js';
 import { ServiceOrder } from '../domain/service-order.js';
@@ -12,11 +13,7 @@ import {
   resolveOrderItems,
   toRequestedParts,
 } from './order-items.js';
-import {
-  CustomerDirectory,
-  type CustomerRef,
-  type VehicleRef,
-} from './ports/customer-directory.js';
+import { CustomerDirectory } from './ports/customer-directory.js';
 import { PartStock } from './ports/part-stock.js';
 import { ServiceCatalog } from './ports/service-catalog.js';
 import { ServiceOrderNotifier } from './service-order-notifier.js';
@@ -26,18 +23,8 @@ import {
 } from './service-order.output.js';
 
 export interface OpenServiceOrderInput {
-  customer: {
-    document: string;
-    name?: string;
-    email?: string | null;
-    phone?: string | null;
-  };
-  vehicle: {
-    plate: string;
-    brand?: string;
-    model?: string;
-    year?: number;
-  };
+  customerDocument: string;
+  vehiclePlate: string;
   services?: readonly string[];
   parts?: readonly PartRequest[];
 }
@@ -55,11 +42,14 @@ export class OpenServiceOrderUseCase {
   execute(input: OpenServiceOrderInput): Promise<ServiceOrderOutput> {
     return this.unitOfWork.run(async () => {
       const requestedParts = toRequestedParts(input.parts);
-      const customer = await this.findOrRegisterCustomer(input.customer);
-      const vehicle = await this.findOrRegisterVehicle(
-        customer.id,
-        input.vehicle,
+      const customer = await this.directory.findCustomerByDocument(
+        input.customerDocument,
       );
+      if (!customer) throw new CustomerNotRegisteredError();
+      const vehicle = await this.directory.findVehicleByPlate(
+        input.vehiclePlate,
+      );
+      if (!vehicle) throw new VehicleNotRegisteredError();
       if (vehicle.customerId !== customer.id) {
         throw new VehicleOwnedByAnotherCustomerError();
       }
@@ -95,39 +85,5 @@ export class OpenServiceOrderUseCase {
       code = TrackingCode.generate();
     }
     return code;
-  }
-
-  private async findOrRegisterCustomer(
-    data: OpenServiceOrderInput['customer'],
-  ): Promise<CustomerRef> {
-    const existing = await this.directory.findCustomerByDocument(data.document);
-    if (existing) return existing;
-    if (!data.name) {
-      throw new InvalidServiceOrderError(
-        'Cliente não cadastrado: informe o nome para cadastrá-lo',
-      );
-    }
-    return this.directory.registerCustomer({ ...data, name: data.name });
-  }
-
-  private async findOrRegisterVehicle(
-    customerId: string,
-    data: OpenServiceOrderInput['vehicle'],
-  ): Promise<VehicleRef> {
-    const existing = await this.directory.findVehicleByPlate(data.plate);
-    if (existing) return existing;
-    const { brand, model, year } = data;
-    if (!brand || !model || year === undefined) {
-      throw new InvalidServiceOrderError(
-        'Veículo não cadastrado: informe marca, modelo e ano para cadastrá-lo',
-      );
-    }
-    return this.directory.registerVehicle({
-      customerId,
-      plate: data.plate,
-      brand,
-      model,
-      year,
-    });
   }
 }

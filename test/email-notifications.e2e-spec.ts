@@ -5,17 +5,18 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { Role } from '../src/modules/auth/domain/role.js';
-import { generateCpf } from '../src/modules/customer/testing/document-generator.js';
-import { generatePlate } from '../src/modules/customer/testing/plate-generator.js';
 import { PrismaTransactionHost } from '../src/shared/infrastructure/database/prisma-transaction-host.js';
 import { removeHelperUsers, tokenFor } from './helpers/auth.js';
+import {
+  registerCustomer,
+  registerVehicle,
+  removeHelperCustomers,
+} from './helpers/customers.js';
 import { emailsTo } from './helpers/mailpit.js';
 
 interface OrderBody {
   id: string;
   number: number;
-  customerId: string;
-  vehicleId: string;
 }
 
 describe('Avisos por e-mail (e2e)', () => {
@@ -24,29 +25,25 @@ describe('Avisos por e-mail (e2e)', () => {
   let mechanic: string;
   let manager: string;
   let serviceId: string;
-  const orders: OrderBody[] = [];
+  const orderIds: string[] = [];
 
   const api = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const newAddress = () => `${randomUUID()}@e2e.test`;
 
   async function open(email: string): Promise<OrderBody> {
+    const customer = await registerCustomer(app, attendant, email);
+    const vehicle = await registerVehicle(app, attendant, customer);
     const response = await api()
       .post('/service-orders')
       .set(auth(attendant))
       .send({
-        customer: { document: generateCpf(), name: 'Maria E2E', email },
-        vehicle: {
-          plate: generatePlate(),
-          brand: 'Fiat',
-          model: 'Uno',
-          year: 2015,
-        },
+        ...vehicle,
         services: [serviceId],
       })
       .expect(201);
     const order = response.body as OrderBody;
-    orders.push(order);
+    orderIds.push(order.id);
     return order;
   }
 
@@ -81,14 +78,12 @@ describe('Avisos por e-mail (e2e)', () => {
 
   afterAll(async () => {
     const client = app?.get(PrismaTransactionHost).client;
-    const idsOf = (key: 'id' | 'vehicleId' | 'customerId') => ({
-      id: { in: orders.map((order) => order[key]) },
-    });
-    await client?.serviceOrder.deleteMany({ where: idsOf('id') });
-    await client?.vehicle.deleteMany({ where: idsOf('vehicleId') });
-    await client?.customer.deleteMany({ where: idsOf('customerId') });
+    await client?.serviceOrder.deleteMany({ where: { id: { in: orderIds } } });
     await client?.service.deleteMany({ where: { id: serviceId } });
-    if (app) await removeHelperUsers(app);
+    if (app) {
+      await removeHelperCustomers(app);
+      await removeHelperUsers(app);
+    }
     await app?.close();
   });
 

@@ -5,10 +5,14 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { Role } from '../src/modules/auth/domain/role.js';
-import { generateCpf } from '../src/modules/customer/testing/document-generator.js';
-import { generatePlate } from '../src/modules/customer/testing/plate-generator.js';
 import { PrismaTransactionHost } from '../src/shared/infrastructure/database/prisma-transaction-host.js';
 import { removeHelperUsers, tokenFor } from './helpers/auth.js';
+import {
+  type RegisteredCustomer,
+  registerCustomer,
+  registerVehicle,
+  removeHelperCustomers,
+} from './helpers/customers.js';
 
 interface OrderBody {
   id: string;
@@ -27,11 +31,9 @@ describe('Acompanhamento do cliente (e2e)', () => {
   let serviceId: string;
   let partId: string;
   const orderIds: string[] = [];
-  const customerIds = new Set<string>();
-  const vehicleIds = new Set<string>();
 
-  const maria = generateCpf();
-  const joao = generateCpf();
+  let maria: RegisteredCustomer;
+  let joao: RegisteredCustomer;
   let mariaToApprove: OrderBody;
   let mariaToReject: OrderBody;
   let joaoOrder: OrderBody;
@@ -40,24 +42,17 @@ describe('Acompanhamento do cliente (e2e)', () => {
   const api = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  async function orderAwaitingApproval(document: string): Promise<OrderBody> {
+  async function orderAwaitingApproval(
+    customer: RegisteredCustomer,
+  ): Promise<OrderBody> {
+    const vehicle = await registerVehicle(app, attendant, customer);
     const opened = await api()
       .post('/service-orders')
       .set(auth(attendant))
-      .send({
-        customer: { document, name: 'Cliente Acompanhamento E2E' },
-        vehicle: {
-          plate: generatePlate(),
-          brand: 'Fiat',
-          model: 'Uno',
-          year: 2015,
-        },
-      })
+      .send(vehicle)
       .expect(201);
     const order = opened.body as OrderBody;
     orderIds.push(order.id);
-    customerIds.add(order.customerId);
-    vehicleIds.add(order.vehicleId);
 
     const path = `/service-orders/${order.id}`;
     await api().post(`${path}/start-diagnosis`).set(auth(mechanic)).expect(200);
@@ -78,7 +73,7 @@ describe('Acompanhamento do cliente (e2e)', () => {
     return order;
   }
 
-  const login = (document: string, trackingCode: string) =>
+  const login = ({ document }: RegisteredCustomer, trackingCode: string) =>
     api().post('/auth/customer').send({ document, trackingCode });
 
   beforeAll(async () => {
@@ -114,6 +109,8 @@ describe('Acompanhamento do cliente (e2e)', () => {
       .expect(201);
     partId = part.body.id as string;
 
+    maria = await registerCustomer(app, attendant);
+    joao = await registerCustomer(app, attendant);
     mariaToApprove = await orderAwaitingApproval(maria);
     mariaToReject = await orderAwaitingApproval(maria);
     joaoOrder = await orderAwaitingApproval(joao);
@@ -127,15 +124,12 @@ describe('Acompanhamento do cliente (e2e)', () => {
   afterAll(async () => {
     const client = app?.get(PrismaTransactionHost).client;
     await client?.serviceOrder.deleteMany({ where: { id: { in: orderIds } } });
-    await client?.vehicle.deleteMany({
-      where: { id: { in: [...vehicleIds] } },
-    });
-    await client?.customer.deleteMany({
-      where: { id: { in: [...customerIds] } },
-    });
     await client?.service.deleteMany({ where: { id: serviceId } });
     await client?.part.deleteMany({ where: { id: partId } });
-    if (app) await removeHelperUsers(app);
+    if (app) {
+      await removeHelperCustomers(app);
+      await removeHelperUsers(app);
+    }
     await app?.close();
   });
 
@@ -146,7 +140,7 @@ describe('Acompanhamento do cliente (e2e)', () => {
       await login(maria, code).expect(200);
     });
 
-    it.each<[string, () => [string, string]]>([
+    it.each<[string, () => [RegisteredCustomer, string]]>([
       ['o código de outro cliente', () => [maria, joaoOrder.trackingCode]],
       [
         'o documento de outro cliente',

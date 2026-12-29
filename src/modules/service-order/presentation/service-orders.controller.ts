@@ -78,7 +78,7 @@ export class ServiceOrdersController {
   @Roles(Role.ATTENDANT, Role.MANAGER)
   @ApiOperation({
     summary:
-      'Abre uma OS como Recebida, cadastrando cliente e veículo se necessário, com os serviços e peças pedidos',
+      'Abre uma OS como Recebida para um cliente e um veículo já cadastrados, com os serviços e peças pedidos',
   })
   @ApiCreatedResponse({
     type: ServiceOrderResponseDto,
@@ -89,11 +89,11 @@ export class ServiceOrdersController {
       },
     },
   })
-  @ApiBadRequestResponse({
+  @ApiBadRequestResponse({ description: 'Documento, placa ou item inválido' })
+  @ApiNotFoundResponse({
     description:
-      'Dados insuficientes para cadastrar cliente ou veículo, ou item inválido',
+      'Cliente ou veículo não cadastrado, serviço ou peça não encontrado',
   })
-  @ApiNotFoundResponse({ description: 'Serviço ou peça não encontrado' })
   @ApiConflictResponse({
     description:
       'Veículo com OS aberta ou de outro cliente, ou peça indisponível em estoque',

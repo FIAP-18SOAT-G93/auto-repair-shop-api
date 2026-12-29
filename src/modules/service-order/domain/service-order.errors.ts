@@ -50,6 +50,18 @@ export class ServiceOrderNotFoundError extends NotFoundError {
   }
 }
 
+export class CustomerNotRegisteredError extends NotFoundError {
+  constructor() {
+    super('Cliente não cadastrado: faça o cadastro antes de abrir a OS');
+  }
+}
+
+export class VehicleNotRegisteredError extends NotFoundError {
+  constructor() {
+    super('Veículo não cadastrado: faça o cadastro antes de abrir a OS');
+  }
+}
+
 export class VehicleOwnedByAnotherCustomerError extends ConflictError {
   constructor() {
     super('A placa informada pertence a um veículo de outro cliente');

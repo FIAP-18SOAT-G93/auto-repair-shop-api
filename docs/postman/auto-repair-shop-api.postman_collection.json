@@ -165,10 +165,146 @@
       ]
     },
     {
-      "name": "2. Abertura da OS",
+      "name": "2. Cadastro e abertura da OS",
       "item": [
         {
-          "name": "Atendente abre a OS com cliente e veículo novos",
+          "name": "Atendente cadastra o cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers",
+              "host": ["{{baseUrl}}"],
+              "path": ["customers"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{attendantToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Maria da Silva\",\n  \"document\": \"{{customerDocument}}\",\n  \"email\": \"maria@exemplo.com\",\n  \"phone\": \"(11) 98765-4321\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Na primeira execução, responde 201. Nas seguintes, 409, porque o CPF já está cadastrado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('cliente cadastrado agora (201) ou antes (409)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atendente busca o cliente pelo documento",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customers/search?document={{customerDocument}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["customers", "search"],
+              "query": [
+                {
+                  "key": "document",
+                  "value": "{{customerDocument}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{attendantToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('cliente encontrado', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('customerId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atendente cadastra o veículo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vehicles",
+              "host": ["{{baseUrl}}"],
+              "path": ["vehicles"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{attendantToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"plate\": \"{{vehiclePlate}}\",\n  \"brand\": \"Volkswagen\",\n  \"model\": \"Gol\",\n  \"year\": 2020\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Na primeira execução, responde 201. Nas seguintes, 409, porque a placa já está cadastrada."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('veículo cadastrado agora (201) ou antes (409)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atendente abre a OS pelo documento e pela placa",
           "request": {
             "method": "POST",
             "header": [
@@ -194,14 +330,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"customer\": {\n    \"document\": \"{{customerDocument}}\",\n    \"name\": \"Maria da Silva\",\n    \"email\": \"maria@exemplo.com\",\n    \"phone\": \"(11) 98765-4321\"\n  },\n  \"vehicle\": {\n    \"plate\": \"{{vehiclePlate}}\",\n    \"brand\": \"Volkswagen\",\n    \"model\": \"Gol\",\n    \"year\": 2020\n  }\n}",
+              "raw": "{\n  \"customerDocument\": \"{{customerDocument}}\",\n  \"vehiclePlate\": \"{{vehiclePlate}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Na primeira execução, cadastra o cliente e o veículo. Nas seguintes, reaproveita os dois cadastros. A resposta traz o trackingCode do recibo do cliente."
+            "description": "O cliente e o veículo precisam estar cadastrados. A resposta traz o trackingCode do recibo do cliente."
           },
           "event": [
             {
@@ -1302,7 +1438,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"customer\": {\n    \"document\": \"{{customerDocument}}\"\n  },\n  \"vehicle\": {\n    \"plate\": \"{{vehiclePlate}}\"\n  }\n}",
+              "raw": "{\n  \"customerDocument\": \"{{customerDocument}}\",\n  \"vehiclePlate\": \"{{vehiclePlate}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1443,6 +1579,10 @@
     },
     {
       "key": "customerToken",
+      "value": ""
+    },
+    {
+      "key": "customerId",
       "value": ""
     },
     {
