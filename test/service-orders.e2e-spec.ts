@@ -10,6 +10,11 @@ import { generatePlate } from '../src/modules/customer/testing/plate-generator.j
 import type { OpenServiceOrderInput } from '../src/modules/service-order/application/open-service-order.use-case.js';
 import { PrismaTransactionHost } from '../src/shared/infrastructure/database/prisma-transaction-host.js';
 import { removeHelperUsers, tokenFor } from './helpers/auth.js';
+import {
+  registerCustomer,
+  registerVehicle,
+  removeHelperCustomers,
+} from './helpers/customers.js';
 
 interface OrderBody {
   id: string;
@@ -38,26 +43,15 @@ describe('Ordens de serviço (e2e)', () => {
   let serviceId: string;
   let partId: string;
   const orderIds: string[] = [];
-  const customerIds = new Set<string>();
-  const vehicleIds = new Set<string>();
   const extraPartIds: string[] = [];
 
   const api = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  const newCustomerAndVehicle = () => ({
-    customer: { document: generateCpf(), name: 'Cliente OS E2E' },
-    vehicle: {
-      plate: generatePlate(),
-      brand: 'Fiat',
-      model: 'Uno',
-      year: 2015,
-    },
-  });
+  const newVehicle = () => registerVehicle(app, attendant);
 
-  async function openOrder(
-    body: OpenServiceOrderInput = newCustomerAndVehicle(),
-  ): Promise<OrderBody> {
+  async function openOrder(input?: OpenServiceOrderInput): Promise<OrderBody> {
+    const body = input ?? (await newVehicle());
     const response = await api()
       .post('/service-orders')
       .set(auth(attendant))
@@ -65,13 +59,11 @@ describe('Ordens de serviço (e2e)', () => {
       .expect(201);
     const order = response.body as OrderBody;
     orderIds.push(order.id);
-    customerIds.add(order.customerId);
-    vehicleIds.add(order.vehicleId);
     return order;
   }
 
   async function orderInDiagnosis(
-    body = newCustomerAndVehicle(),
+    body?: OpenServiceOrderInput,
   ): Promise<OrderBody> {
     const order = await openOrder(body);
     await api()
@@ -83,7 +75,7 @@ describe('Ordens de serviço (e2e)', () => {
 
   async function orderAwaitingApproval(
     part = partId,
-    body = newCustomerAndVehicle(),
+    body?: OpenServiceOrderInput,
   ): Promise<OrderBody> {
     const order = await orderInDiagnosis(body);
     await api()
@@ -114,7 +106,7 @@ describe('Ordens de serviço (e2e)', () => {
       .send(body);
 
   async function orderInExecution(
-    body = newCustomerAndVehicle(),
+    body?: OpenServiceOrderInput,
   ): Promise<OrderBody> {
     const order = await orderAwaitingApproval(partId, body);
     const response = await decide(order, 'approve', { version: 1 }).expect(200);
@@ -182,22 +174,19 @@ describe('Ordens de serviço (e2e)', () => {
   afterAll(async () => {
     const client = app?.get(PrismaTransactionHost).client;
     await client?.serviceOrder.deleteMany({ where: { id: { in: orderIds } } });
-    await client?.vehicle.deleteMany({
-      where: { id: { in: [...vehicleIds] } },
-    });
-    await client?.customer.deleteMany({
-      where: { id: { in: [...customerIds] } },
-    });
     await client?.service.deleteMany({ where: { id: serviceId } });
     await client?.part.deleteMany({
       where: { id: { in: [partId, ...extraPartIds] } },
     });
-    if (app) await removeHelperUsers(app);
+    if (app) {
+      await removeHelperCustomers(app);
+      await removeHelperUsers(app);
+    }
     await app?.close();
   });
 
   describe('abertura', () => {
-    it('o atendente abre a OS cadastrando cliente e veículo novos', async () => {
+    it('o atendente abre a OS só com o documento e a placa', async () => {
       const order = await openOrder();
 
       expect(order.number).toBeGreaterThan(0);
@@ -206,12 +195,13 @@ describe('Ordens de serviço (e2e)', () => {
 
     it('abre como Recebida já com serviços e peças, com baixa no estoque e o endereço da OS', async () => {
       const stockBefore = await stockOf();
+      const vehicle = await newVehicle();
 
       const response = await api()
         .post('/service-orders')
         .set(auth(attendant))
         .send({
-          ...newCustomerAndVehicle(),
+          ...vehicle,
           services: [serviceId],
           parts: [{ partId, quantity: 2 }],
         })
@@ -219,8 +209,6 @@ describe('Ordens de serviço (e2e)', () => {
 
       const order = response.body as OrderBody;
       orderIds.push(order.id);
-      customerIds.add(order.customerId);
-      vehicleIds.add(order.vehicleId);
       expect(response.headers.location).toBe(`/service-orders/${order.id}`);
       expect(order.status).toBe('RECEIVED');
       expect(order.services).toMatchObject([{ serviceId, price: 89.9 }]);
@@ -231,7 +219,7 @@ describe('Ordens de serviço (e2e)', () => {
 
     it('os itens da abertura entram no orçamento ao concluir o diagnóstico', async () => {
       const opened = await openOrder({
-        ...newCustomerAndVehicle(),
+        ...(await newVehicle()),
         services: [serviceId],
       });
       await command(opened, 'start-diagnosis', mechanic).expect(200);
@@ -250,8 +238,9 @@ describe('Ordens de serviço (e2e)', () => {
     it('sem saldo de uma das peças, responde 409 e não grava nada', async () => {
       const scarcePartId = await createPart(1);
       const stockBefore = await stockOf();
+      const customer = await registerCustomer(app, attendant);
       const body = {
-        ...newCustomerAndVehicle(),
+        ...(await registerVehicle(app, attendant, customer)),
         parts: [
           { partId, quantity: 1 },
           { partId: scarcePartId, quantity: 5 },
@@ -266,32 +255,67 @@ describe('Ordens de serviço (e2e)', () => {
 
       expect(await stockOf()).toBe(stockBefore);
       expect(await stockOf(scarcePartId)).toBe(1);
-      await api()
-        .get('/customers/search')
-        .query({ document: body.customer.document })
+      const orders = await api()
+        .get('/service-orders')
+        .query({ customerId: customer.id })
         .set(auth(attendant))
-        .expect(404);
+        .expect(200);
+      expect(orders.body.total).toBe(0);
     });
 
     it('responde 404 para serviço inexistente no catálogo', async () => {
+      const vehicle = await newVehicle();
+
       await api()
         .post('/service-orders')
         .set(auth(attendant))
-        .send({ ...newCustomerAndVehicle(), services: [randomUUID()] })
+        .send({ ...vehicle, services: [randomUUID()] })
         .expect(404);
     });
 
-    it('recusa uma segunda OS aberta, mesmo só com documento e placa', async () => {
-      const body = newCustomerAndVehicle();
+    it('recusa uma segunda OS aberta para o mesmo veículo', async () => {
+      const body = await newVehicle();
       await openOrder(body);
 
       await api()
         .post('/service-orders')
         .set(auth(attendant))
-        .send({
-          customer: { document: body.customer.document },
-          vehicle: { plate: body.vehicle.plate },
-        })
+        .send(body)
+        .expect(409);
+    });
+
+    it('responde 404 para cliente sem cadastro', async () => {
+      const vehicle = await newVehicle();
+
+      const response = await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send({ ...vehicle, customerDocument: generateCpf() })
+        .expect(404);
+
+      expect(response.body.message).toContain('Cliente não cadastrado');
+    });
+
+    it('responde 404 para veículo sem cadastro', async () => {
+      const vehicle = await newVehicle();
+
+      const response = await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send({ ...vehicle, vehiclePlate: generatePlate() })
+        .expect(404);
+
+      expect(response.body.message).toContain('Veículo não cadastrado');
+    });
+
+    it('responde 409 para o veículo de outro cliente', async () => {
+      const vehicle = await newVehicle();
+      const { vehiclePlate } = await newVehicle();
+
+      await api()
+        .post('/service-orders')
+        .set(auth(attendant))
+        .send({ ...vehicle, vehiclePlate })
         .expect(409);
     });
 
@@ -299,32 +323,34 @@ describe('Ordens de serviço (e2e)', () => {
       await api()
         .post('/service-orders')
         .set(auth(mechanic))
-        .send(newCustomerAndVehicle())
+        .send({
+          customerDocument: generateCpf(),
+          vehiclePlate: generatePlate(),
+        })
         .expect(403);
     });
 
     it.each<[Record<string, unknown>, string]>([
-      [{ vehicle: undefined }, 'sem veículo'],
-      [{ customer: { document: '' } }, 'documento vazio'],
+      [{ vehiclePlate: undefined }, 'sem a placa'],
+      [{ customerDocument: '' }, 'documento vazio'],
+      [{ customerDocument: '123' }, 'documento inválido'],
+      [{ vehiclePlate: 'PLACA' }, 'placa inválida'],
       [
-        { customer: { document: generateCpf(), email: 'nao-e-email' } },
-        'e-mail inválido no cliente aninhado',
+        { customer: { document: generateCpf(), name: 'Maria' } },
+        'dados de cadastro do cliente',
       ],
-      [
-        { vehicle: { plate: generatePlate(), color: 'azul' } },
-        'campo desconhecido no veículo aninhado',
-      ],
-      [{ customer: { document: generateCpf() } }, 'cliente novo sem nome'],
       [{ services: ['nao-e-uuid'] }, 'serviço com id inválido'],
       [
         { parts: [{ partId: randomUUID(), quantity: 0 }] },
         'peça sem quantidade',
       ],
     ])('responde 400 para %s (%s)', async (override) => {
+      const vehicle = await newVehicle();
+
       await api()
         .post('/service-orders')
         .set(auth(attendant))
-        .send({ ...newCustomerAndVehicle(), ...override })
+        .send({ ...vehicle, ...override })
         .expect(400);
     });
   });
@@ -608,7 +634,7 @@ describe('Ordens de serviço (e2e)', () => {
 
   describe('finalização e entrega', () => {
     it('finaliza, entrega e libera o veículo para uma nova OS', async () => {
-      const body = newCustomerAndVehicle();
+      const body = await newVehicle();
       const order = await orderInExecution(body);
 
       const finished = await command(order, 'finish', mechanic).expect(200);
@@ -616,10 +642,7 @@ describe('Ordens de serviço (e2e)', () => {
 
       expect((finished.body as OrderBody).status).toBe('FINISHED');
       expect((delivered.body as OrderBody).status).toBe('DELIVERED');
-      await openOrder({
-        customer: { document: body.customer.document },
-        vehicle: { plate: body.vehicle.plate },
-      });
+      await openOrder(body);
     });
 
     it('entrega o veículo de uma OS com o orçamento rejeitado', async () => {
@@ -648,12 +671,13 @@ describe('Ordens de serviço (e2e)', () => {
       new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
     async function twoOrdersOfOneCustomer() {
-      const body = newCustomerAndVehicle();
-      const first = await openOrder(body);
-      const second = await orderInDiagnosis({
-        customer: { document: body.customer.document, name: 'Cliente OS E2E' },
-        vehicle: newCustomerAndVehicle().vehicle,
-      });
+      const customer = await registerCustomer(app, attendant);
+      const first = await openOrder(
+        await registerVehicle(app, attendant, customer),
+      );
+      const second = await orderInDiagnosis(
+        await registerVehicle(app, attendant, customer),
+      );
       return { first, second, customerId: first.customerId };
     }
 
@@ -672,24 +696,21 @@ describe('Ordens de serviço (e2e)', () => {
     });
 
     it('ordena por Em execução, Aguardando aprovação, Em diagnóstico e Recebida, da mais antiga para a mais nova, sem finalizadas e entregues', async () => {
-      const document = generateCpf();
-      const sameCustomer = () => ({
-        customer: { document, name: 'Cliente Prioridade E2E' },
-        vehicle: newCustomerAndVehicle().vehicle,
-      });
-      const received = await openOrder(sameCustomer());
-      const inDiagnosis = await orderInDiagnosis(sameCustomer());
+      const customer = await registerCustomer(app, attendant);
+      const sameCustomer = () => registerVehicle(app, attendant, customer);
+      const received = await openOrder(await sameCustomer());
+      const inDiagnosis = await orderInDiagnosis(await sameCustomer());
       const awaitingApproval = await orderAwaitingApproval(
         partId,
-        sameCustomer(),
+        await sameCustomer(),
       );
-      const inExecution = await orderInExecution(sameCustomer());
-      const finished = await orderInExecution(sameCustomer());
+      const inExecution = await orderInExecution(await sameCustomer());
+      const finished = await orderInExecution(await sameCustomer());
       await command(finished, 'finish', mechanic).expect(200);
-      const delivered = await orderInExecution(sameCustomer());
+      const delivered = await orderInExecution(await sameCustomer());
       await command(delivered, 'finish', mechanic).expect(200);
       await command(delivered, 'deliver', attendant).expect(200);
-      const receivedLater = await openOrder(sameCustomer());
+      const receivedLater = await openOrder(await sameCustomer());
       const { customerId } = received;
       const idsOf = (response: request.Response) =>
         (response.body.items as OrderBody[]).map((order) => order.id);

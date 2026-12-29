@@ -6,12 +6,14 @@ import {
 import { PartOutOfStockError } from '../../catalog/domain/part.errors.js';
 import { ServiceNotFoundError } from '../../catalog/domain/service.errors.js';
 import {
+  CustomerNotRegisteredError,
   InvalidServiceOrderError,
   QuoteVersionMismatchError,
   ServiceOrderActionNotAllowedError,
   ServiceOrderNotFoundError,
   ServiceOrderWithoutItemsError,
   VehicleHasOpenServiceOrderError,
+  VehicleNotRegisteredError,
   VehicleOwnedByAnotherCustomerError,
 } from '../domain/service-order.errors.js';
 import { TrackingCode } from '../domain/tracking-code.js';
@@ -49,9 +51,17 @@ import { ServiceOrderNotifier } from './service-order-notifier.js';
 import { StartDiagnosisUseCase } from './start-diagnosis.use-case.js';
 import { VerifyCustomerAccessUseCase } from './verify-customer-access.use-case.js';
 
-const newCustomerAndVehicle: OpenServiceOrderInput = {
-  customer: { document: '529.982.247-25', name: 'Maria da Silva' },
-  vehicle: { plate: 'BRA2E19', brand: 'Volkswagen', model: 'Gol', year: 2020 },
+const mariasGol: OpenServiceOrderInput = {
+  customerDocument: '529.982.247-25',
+  vehiclePlate: 'BRA2E19',
+};
+const mariasUno: OpenServiceOrderInput = {
+  ...mariasGol,
+  vehiclePlate: 'ABC1234',
+};
+const partnersFiorino: OpenServiceOrderInput = {
+  customerDocument: '11.222.333/0001-81',
+  vehiclePlate: 'XYZ9W87',
 };
 
 const brakesAndFluid = (serviceOrderId: string) => ({
@@ -66,6 +76,18 @@ function setup() {
   const catalog = new FakeServiceCatalog();
   const stock = new FakePartStock();
   const unitOfWork = new ImmediateUnitOfWork();
+
+  const maria = directory.addCustomer(mariasGol.customerDocument, {
+    name: 'Maria da Silva',
+    email: 'maria@exemplo.com',
+  });
+  directory.addVehicle(mariasGol.vehiclePlate, maria.id);
+  directory.addVehicle(mariasUno.vehiclePlate, maria.id);
+  const partner = directory.addCustomer(partnersFiorino.customerDocument, {
+    name: 'Oficina Parceira',
+    email: null,
+  });
+  directory.addVehicle(partnersFiorino.vehiclePlate, partner.id);
 
   catalog.services.set('service-alignment', {
     id: 'service-alignment',
@@ -119,7 +141,7 @@ function setup() {
   const reject = new RejectQuoteUseCase(orders, stock, notifier, unitOfWork);
 
   const inDiagnosis = async () => {
-    const order = await open.execute(newCustomerAndVehicle);
+    const order = await open.execute(mariasGol);
     await startDiagnosis.execute(order.id);
     return order.id;
   };
@@ -140,6 +162,7 @@ function setup() {
 
   return {
     orders,
+    maria,
     directory,
     catalog,
     stock,
@@ -184,79 +207,62 @@ function setup() {
 
 describe('Casos de uso da OS', () => {
   describe('OpenServiceOrderUseCase', () => {
-    it('cadastra cliente e veículo novos e abre a OS como Recebida', async () => {
-      const { open, directory } = setup();
+    it('abre a OS como Recebida para o cliente e o veículo cadastrados', async () => {
+      const { open, maria, directory } = setup();
 
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       expect(order).toMatchObject({
         number: 1,
+        customerId: maria.id,
+        vehicleId: directory.vehicles.get('BRA2E19')?.id,
         status: 'RECEIVED',
         statusLabel: 'Recebida',
         quotes: [],
       });
-      expect(directory.customers.size).toBe(1);
-      expect(directory.vehicles.size).toBe(1);
     });
 
-    it('reaproveita cliente e veículo já cadastrados, só com documento e placa', async () => {
-      const { open, directory, orders } = setup();
-      const first = await open.execute(newCustomerAndVehicle);
-      orders.orders.clear();
+    it('recusa um cliente sem cadastro', async () => {
+      const { open, orders } = setup();
 
-      const second = await open.execute({
-        customer: { document: '52998224725' },
-        vehicle: { plate: 'bra-2e19' },
-      });
+      await expect(
+        open.execute({ ...mariasGol, customerDocument: '111.444.777-35' }),
+      ).rejects.toThrow(CustomerNotRegisteredError);
 
-      expect(second.customerId).toBe(first.customerId);
-      expect(second.vehicleId).toBe(first.vehicleId);
-      expect(directory.customers.size).toBe(1);
-      expect(directory.vehicles.size).toBe(1);
+      expect(orders.orders.size).toBe(0);
     });
 
-    it('exige o nome para cadastrar um cliente novo', async () => {
-      const { open } = setup();
+    it('recusa um veículo sem cadastro, antes de mexer no estoque', async () => {
+      const { open, orders, stock } = setup();
 
       await expect(
         open.execute({
-          ...newCustomerAndVehicle,
-          customer: { document: '529.982.247-25' },
+          ...mariasGol,
+          vehiclePlate: 'DEF5678',
+          parts: [{ partId: 'part-pads', quantity: 1 }],
         }),
-      ).rejects.toThrow(InvalidServiceOrderError);
-    });
+      ).rejects.toThrow(VehicleNotRegisteredError);
 
-    it('exige marca, modelo e ano para cadastrar um veículo novo', async () => {
-      const { open } = setup();
-
-      await expect(
-        open.execute({
-          ...newCustomerAndVehicle,
-          vehicle: { plate: 'BRA2E19', brand: 'Volkswagen' },
-        }),
-      ).rejects.toThrow(InvalidServiceOrderError);
+      expect(orders.orders.size).toBe(0);
+      expect(stock.parts.get('part-pads')?.quantity.value).toBe(3);
     });
 
     it('recusa a placa de um veículo de outro cliente', async () => {
       const { open } = setup();
-      await open.execute(newCustomerAndVehicle);
 
       await expect(
         open.execute({
-          ...newCustomerAndVehicle,
-          customer: {
-            document: '11.222.333/0001-81',
-            name: 'Oficina Parceira',
-          },
+          ...mariasGol,
+          vehiclePlate: partnersFiorino.vehiclePlate,
         }),
       ).rejects.toThrow(VehicleOwnedByAnotherCustomerError);
     });
 
     it('recusa uma segunda OS aberta para o mesmo veículo', async () => {
       const { open, orders } = setup();
-      await open.execute(newCustomerAndVehicle);
+      await open.execute(mariasGol);
 
-      await expect(open.execute(newCustomerAndVehicle)).rejects.toThrow(
+      await expect(open.execute(mariasGol)).rejects.toThrow(
         VehicleHasOpenServiceOrderError,
       );
       expect(orders.orders.size).toBe(1);
@@ -265,7 +271,7 @@ describe('Casos de uso da OS', () => {
     it('entrega o código de acompanhamento para o recibo do cliente', async () => {
       const { open } = setup();
 
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       expect(order.trackingCode).toMatch(
         /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/,
@@ -274,15 +280,12 @@ describe('Casos de uso da OS', () => {
 
     it('sorteia outro código quando o primeiro já está em uso', async () => {
       const { open } = setup();
-      const first = await open.execute(newCustomerAndVehicle);
+      const first = await open.execute(mariasGol);
       const generate = vi
         .spyOn(TrackingCode, 'generate')
         .mockReturnValueOnce(TrackingCode.parse(first.trackingCode));
 
-      const second = await open.execute({
-        customer: { document: '529.982.247-25' },
-        vehicle: { plate: 'ABC1234', brand: 'Fiat', model: 'Uno', year: 2015 },
-      });
+      const second = await open.execute(mariasUno);
 
       expect(second.trackingCode).not.toBe(first.trackingCode);
       expect(generate).toHaveBeenCalledTimes(2);
@@ -293,7 +296,7 @@ describe('Casos de uso da OS', () => {
       const { open, stock } = setup();
 
       const order = await open.execute({
-        ...newCustomerAndVehicle,
+        ...mariasGol,
         services: ['service-alignment'],
         parts: [{ partId: 'part-pads', quantity: 2 }],
       });
@@ -312,7 +315,7 @@ describe('Casos de uso da OS', () => {
     it('os itens da abertura entram no orçamento ao concluir o diagnóstico', async () => {
       const { open, startDiagnosis, concludeDiagnosis } = setup();
       const opened = await open.execute({
-        ...newCustomerAndVehicle,
+        ...mariasGol,
         services: ['service-alignment'],
         parts: [{ partId: 'part-fluid', quantity: 1 }],
       });
@@ -329,7 +332,7 @@ describe('Casos de uso da OS', () => {
 
       await expect(
         open.execute({
-          ...newCustomerAndVehicle,
+          ...mariasGol,
           parts: [{ partId: 'part-pads', quantity: 4 }],
         }),
       ).rejects.toThrow(PartOutOfStockError);
@@ -341,33 +344,32 @@ describe('Casos de uso da OS', () => {
       const { open, orders } = setup();
 
       await expect(
-        open.execute({ ...newCustomerAndVehicle, services: ['inexistente'] }),
+        open.execute({ ...mariasGol, services: ['inexistente'] }),
       ).rejects.toThrow(ServiceNotFoundError);
 
       expect(orders.orders.size).toBe(0);
     });
 
-    it('recusa quantidade fracionada antes de cadastrar o cliente', async () => {
-      const { open, directory } = setup();
+    it('recusa quantidade fracionada, sem abrir a OS', async () => {
+      const { open, orders } = setup();
 
       await expect(
         open.execute({
-          ...newCustomerAndVehicle,
+          ...mariasGol,
           parts: [{ partId: 'part-pads', quantity: 1.5 }],
         }),
       ).rejects.toThrow(InvalidQuantityError);
 
-      expect(directory.customers.size).toBe(0);
+      expect(orders.orders.size).toBe(0);
     });
 
     it('com o veículo já em outra OS aberta, recusa antes de mexer no estoque', async () => {
       const { open, stock } = setup();
-      await open.execute(newCustomerAndVehicle);
+      await open.execute(mariasGol);
 
       await expect(
         open.execute({
-          customer: { document: '529.982.247-25' },
-          vehicle: { plate: 'BRA2E19' },
+          ...mariasGol,
           parts: [{ partId: 'part-pads', quantity: 1 }],
         }),
       ).rejects.toThrow(VehicleHasOpenServiceOrderError);
@@ -464,7 +466,7 @@ describe('Casos de uso da OS', () => {
 
     it('recusa incluir serviço fora do diagnóstico', async () => {
       const { open, addService } = setup();
-      const { id } = await open.execute(newCustomerAndVehicle);
+      const { id } = await open.execute(mariasGol);
 
       await expect(
         addService.execute({
@@ -519,7 +521,7 @@ describe('Casos de uso da OS', () => {
 
     it('fora do diagnóstico, recusa antes de mexer no estoque', async () => {
       const { open, addPart, stock } = setup();
-      const { id } = await open.execute(newCustomerAndVehicle);
+      const { id } = await open.execute(mariasGol);
 
       await expect(
         addPart.execute({
@@ -909,7 +911,7 @@ describe('Casos de uso da OS', () => {
           recipient: {
             customerId: order.customerId,
             name: 'Maria da Silva',
-            email: null,
+            email: 'maria@exemplo.com',
           },
           serviceOrderNumber: order.number,
         },
@@ -944,7 +946,7 @@ describe('Casos de uso da OS', () => {
       const order = await deliver.execute(id);
 
       expect(order.status).toBe('DELIVERED');
-      const next = await open.execute(newCustomerAndVehicle);
+      const next = await open.execute(mariasGol);
       expect(next.vehicleId).toBe(order.vehicleId);
       expect(next.number).toBe(2);
     });
@@ -1025,15 +1027,10 @@ describe('Casos de uso da OS', () => {
   });
 
   describe('ListServiceOrdersUseCase', () => {
-    const secondVehicle: OpenServiceOrderInput = {
-      customer: { document: '529.982.247-25' },
-      vehicle: { plate: 'ABC1234', brand: 'Fiat', model: 'Uno', year: 2015 },
-    };
-
     it('lista em resumo, com a OS aberta há mais tempo primeiro', async () => {
       const { open, list } = setup();
-      const first = await open.execute(newCustomerAndVehicle);
-      await open.execute(secondVehicle);
+      const first = await open.execute(mariasGol);
+      await open.execute(mariasUno);
 
       const result = await list.execute({
         customerId: first.customerId,
@@ -1055,15 +1052,13 @@ describe('Casos de uso da OS', () => {
     });
 
     describe('prioridade de status', () => {
-      const vehicle = (plate: string): OpenServiceOrderInput => ({
-        customer: { document: '529.982.247-25', name: 'Maria da Silva' },
-        vehicle: { plate, brand: 'Fiat', model: 'Uno', year: 2015 },
-      });
-
       async function ordersInEveryStatus() {
         const t = setup();
-        const openFor = async (plate: string) =>
-          (await t.open.execute(vehicle(plate))).id;
+        const openFor = async (vehiclePlate: string) => {
+          t.directory.addVehicle(vehiclePlate, t.maria.id);
+          const order = await t.open.execute({ ...mariasGol, vehiclePlate });
+          return order.id;
+        };
         const toAwaitingApproval = async (id: string) => {
           await t.startDiagnosis.execute(id);
           await t.addService.execute({
@@ -1137,7 +1132,7 @@ describe('Casos de uso da OS', () => {
     it('filtra pelo status', async () => {
       const { inDiagnosis, open, list } = setup();
       const id = await inDiagnosis();
-      await open.execute(secondVehicle);
+      await open.execute(mariasUno);
 
       const result = await list.execute({
         status: 'IN_DIAGNOSIS',
@@ -1150,8 +1145,8 @@ describe('Casos de uso da OS', () => {
 
     it('pagina e informa o total', async () => {
       const { open, list } = setup();
-      await open.execute(newCustomerAndVehicle);
-      await open.execute(secondVehicle);
+      await open.execute(mariasGol);
+      await open.execute(mariasUno);
 
       const result = await list.execute({ page: 2, pageSize: 1 });
 
@@ -1168,7 +1163,7 @@ describe('Casos de uso da OS', () => {
         const { open, list } = setup();
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date(iso));
-        await open.execute(newCustomerAndVehicle);
+        await open.execute(mariasGol);
         vi.useRealTimers();
         const count = async (openedFrom?: string, openedTo?: string) =>
           (await list.execute({ openedFrom, openedTo, page: 1, pageSize: 10 }))
@@ -1214,7 +1209,7 @@ describe('Casos de uso da OS', () => {
   describe('VerifyCustomerAccessUseCase', () => {
     it('confere o documento e o código e devolve o cliente dono da OS', async () => {
       const { open, verifyAccess } = setup();
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       const customerId = await verifyAccess.execute({
         document: '52998224725',
@@ -1226,11 +1221,8 @@ describe('Casos de uso da OS', () => {
 
     it('recusa o documento de outro cliente, mesmo com um código válido', async () => {
       const { open, verifyAccess } = setup();
-      const order = await open.execute(newCustomerAndVehicle);
-      await open.execute({
-        customer: { document: '11.222.333/0001-81', name: 'Oficina Parceira' },
-        vehicle: { plate: 'ABC1234', brand: 'Fiat', model: 'Uno', year: 2015 },
-      });
+      const order = await open.execute(mariasGol);
+      await open.execute(partnersFiorino);
 
       const customerId = await verifyAccess.execute({
         document: '11.222.333/0001-81',
@@ -1242,7 +1234,7 @@ describe('Casos de uso da OS', () => {
 
     it('recusa um código que não existe', async () => {
       const { open, verifyAccess } = setup();
-      await open.execute(newCustomerAndVehicle);
+      await open.execute(mariasGol);
 
       const customerId = await verifyAccess.execute({
         document: '529.982.247-25',
@@ -1254,7 +1246,7 @@ describe('Casos de uso da OS', () => {
 
     it('recusa um documento sem cadastro', async () => {
       const { open, verifyAccess } = setup();
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       const customerId = await verifyAccess.execute({
         document: '111.444.777-35',
@@ -1268,7 +1260,7 @@ describe('Casos de uso da OS', () => {
   describe('acesso do cliente às próprias OS', () => {
     it('detalha a OS do próprio cliente e esconde a de outro', async () => {
       const { open, get } = setup();
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       await expect(get.execute(order.id, order.customerId)).resolves.toEqual(
         order,
@@ -1280,7 +1272,7 @@ describe('Casos de uso da OS', () => {
 
     it('informa o status da OS do próprio cliente e esconde o de outro', async () => {
       const { open, getStatus } = setup();
-      const order = await open.execute(newCustomerAndVehicle);
+      const order = await open.execute(mariasGol);
 
       await expect(
         getStatus.execute(order.id, order.customerId),
@@ -1352,15 +1344,9 @@ describe('Casos de uso da OS', () => {
       serviceIds: string[],
     ): Promise<string> {
       plates += 1;
-      const order = await app.open.execute({
-        customer: { document: '529.982.247-25', name: 'Maria da Silva' },
-        vehicle: {
-          plate: `TST${plates}A00`,
-          brand: 'Fiat',
-          model: 'Uno',
-          year: 2015,
-        },
-      });
+      const vehiclePlate = `TST${plates}A00`;
+      app.directory.addVehicle(vehiclePlate, app.maria.id);
+      const order = await app.open.execute({ ...mariasGol, vehiclePlate });
       await app.startDiagnosis.execute(order.id);
       for (const serviceId of serviceIds) {
         await app.addService.execute({ serviceOrderId: order.id, serviceId });

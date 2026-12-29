@@ -36,30 +36,31 @@ describe('Adaptadores do módulo de OS', () => {
     function setup() {
       const customers = new InMemoryCustomerRepository();
       const vehicles = new InMemoryVehicleRepository();
-      return new CustomerModuleDirectory(
-        new FindCustomerByDocumentUseCase(customers),
-        new GetCustomerUseCase(customers),
-        new CreateCustomerUseCase(customers),
-        new FindVehicleByPlateUseCase(vehicles),
-        new CreateVehicleUseCase(vehicles, customers),
-      );
+      return {
+        createCustomer: new CreateCustomerUseCase(customers),
+        createVehicle: new CreateVehicleUseCase(vehicles, customers),
+        directory: new CustomerModuleDirectory(
+          new FindCustomerByDocumentUseCase(customers),
+          new GetCustomerUseCase(customers),
+          new FindVehicleByPlateUseCase(vehicles),
+        ),
+      };
     }
 
     it('responde null para cliente e veículo sem cadastro', async () => {
-      const directory = setup();
+      const { directory } = setup();
 
       expect(await directory.findCustomerByDocument('52998224725')).toBeNull();
       expect(await directory.findVehicleByPlate('BRA2E19')).toBeNull();
     });
 
-    it('cadastra e depois encontra o cliente e o veículo', async () => {
-      const directory = setup();
-
-      const customer = await directory.registerCustomer({
+    it('encontra o cliente pelo documento e o veículo pela placa, com o dono', async () => {
+      const { directory, createCustomer, createVehicle } = setup();
+      const customer = await createCustomer.execute({
         document: '529.982.247-25',
         name: 'Maria da Silva',
       });
-      const vehicle = await directory.registerVehicle({
+      const vehicle = await createVehicle.execute({
         customerId: customer.id,
         plate: 'BRA2E19',
         brand: 'Volkswagen',
@@ -67,9 +68,9 @@ describe('Adaptadores do módulo de OS', () => {
         year: 2020,
       });
 
-      expect(await directory.findCustomerByDocument('52998224725')).toEqual(
-        customer,
-      );
+      expect(await directory.findCustomerByDocument('52998224725')).toEqual({
+        id: customer.id,
+      });
       expect(await directory.findVehicleByPlate('bra-2e19')).toEqual({
         id: vehicle.id,
         customerId: customer.id,
@@ -77,8 +78,8 @@ describe('Adaptadores do módulo de OS', () => {
     });
 
     it('devolve o nome e o e-mail para avisar o cliente', async () => {
-      const directory = setup();
-      const { id } = await directory.registerCustomer({
+      const { directory, createCustomer } = setup();
+      const { id } = await createCustomer.execute({
         document: '529.982.247-25',
         name: 'Maria da Silva',
         email: 'maria@exemplo.com',
@@ -91,7 +92,9 @@ describe('Adaptadores do módulo de OS', () => {
     });
 
     it('não esconde outros erros, como documento inválido', async () => {
-      await expect(setup().findCustomerByDocument('123')).rejects.toThrow(
+      const { directory } = setup();
+
+      await expect(directory.findCustomerByDocument('123')).rejects.toThrow(
         InvalidDocumentError,
       );
     });

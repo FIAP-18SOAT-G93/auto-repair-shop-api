@@ -54,9 +54,7 @@ import { DeleteVehicleUseCase } from './application/delete-vehicle.use-case.js';
   exports: [
     GetCustomerUseCase,
     FindCustomerByDocumentUseCase,
-    CreateCustomerUseCase,
     FindVehicleByPlateUseCase,
-    CreateVehicleUseCase,
   ],
 })
 export class CustomerModule {}

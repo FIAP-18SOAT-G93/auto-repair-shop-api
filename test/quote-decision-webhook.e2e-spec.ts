@@ -6,15 +6,12 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { Role } from '../src/modules/auth/domain/role.js';
-import { generateCpf } from '../src/modules/customer/testing/document-generator.js';
-import { generatePlate } from '../src/modules/customer/testing/plate-generator.js';
 import { PrismaTransactionHost } from '../src/shared/infrastructure/database/prisma-transaction-host.js';
 import { removeHelperUsers, tokenFor } from './helpers/auth.js';
+import { registerVehicle, removeHelperCustomers } from './helpers/customers.js';
 
 interface OrderBody {
   id: string;
-  customerId: string;
-  vehicleId: string;
   status: string;
   quotes: { decision: string | null; rejectionReason: string | null }[];
   history: { to: string }[];
@@ -37,8 +34,6 @@ describe('Webhook de decisão do orçamento (e2e)', () => {
   let partId: string;
   const eventIds: string[] = [];
   const orderIds: string[] = [];
-  const customerIds: string[] = [];
-  const vehicleIds: string[] = [];
 
   const api = () => request(app.getHttpServer());
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -73,24 +68,17 @@ describe('Webhook de decisão do orçamento (e2e)', () => {
   }
 
   async function orderAwaitingApproval(): Promise<OrderBody> {
+    const vehicle = await registerVehicle(app, attendant);
     const opened = await api()
       .post('/service-orders')
       .set(auth(attendant))
       .send({
-        customer: { document: generateCpf(), name: 'Cliente Webhook E2E' },
-        vehicle: {
-          plate: generatePlate(),
-          brand: 'Fiat',
-          model: 'Uno',
-          year: 2015,
-        },
+        ...vehicle,
         parts: [{ partId, quantity: 2 }],
       })
       .expect(201);
     const order = opened.body as OrderBody;
     orderIds.push(order.id);
-    customerIds.push(order.customerId);
-    vehicleIds.push(order.vehicleId);
 
     for (const action of ['start-diagnosis', 'conclude-diagnosis']) {
       await api()
@@ -149,10 +137,11 @@ describe('Webhook de decisão do orçamento (e2e)', () => {
       where: { eventId: { in: eventIds } },
     });
     await client?.serviceOrder.deleteMany({ where: { id: { in: orderIds } } });
-    await client?.vehicle.deleteMany({ where: { id: { in: vehicleIds } } });
-    await client?.customer.deleteMany({ where: { id: { in: customerIds } } });
     await client?.part.deleteMany({ where: { id: partId } });
-    if (app) await removeHelperUsers(app);
+    if (app) {
+      await removeHelperCustomers(app);
+      await removeHelperUsers(app);
+    }
     await app?.close();
   });
 
