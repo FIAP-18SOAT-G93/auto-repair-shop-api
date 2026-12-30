@@ -1,12 +1,17 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from './shared/infrastructure/config/env.validation.js';
+import { configureHttpSecurity } from './shared/infrastructure/http/configure-http-security.js';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   app.enableShutdownHooks();
+  configureHttpSecurity(app);
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const swaggerConfig = new DocumentBuilder()
     .setTitle('API - Oficina Mecânica')

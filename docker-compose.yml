@@ -61,6 +61,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
       QUOTE_WEBHOOK_SECRET: ${QUOTE_WEBHOOK_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-Oficina <oficina@exemplo.com>}

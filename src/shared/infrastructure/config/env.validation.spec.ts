@@ -84,6 +84,47 @@ describe('validateEnv', () => {
     ).toThrow(/JWT_EXPIRES_IN deve estar no formato/);
   });
 
+  describe('proteções HTTP', () => {
+    it('por padrão, não libera outra origem nem confia em proxy', () => {
+      expect(validateEnv(validEnv)).toMatchObject({
+        CORS_ORIGINS: [],
+        TRUST_PROXY_HOPS: 0,
+        LOGIN_RATE_LIMIT: 10,
+      });
+    });
+
+    it('separa as origens por vírgula e ignora os espaços', () => {
+      const env = validateEnv({
+        ...validEnv,
+        CORS_ORIGINS: 'https://painel.exemplo.com, http://localhost:5173',
+      });
+
+      expect(env.CORS_ORIGINS).toEqual([
+        'https://painel.exemplo.com',
+        'http://localhost:5173',
+      ]);
+    });
+
+    it.each([
+      '*',
+      'painel.exemplo.com',
+      'https://painel.exemplo.com/',
+      'https://painel.exemplo.com/app',
+    ])('rejeita a origem %s', (origin) => {
+      expect(() => validateEnv({ ...validEnv, CORS_ORIGINS: origin })).toThrow(
+        /CORS_ORIGINS deve ter origens/,
+      );
+    });
+
+    it.each([
+      ['TRUST_PROXY_HOPS', '-1', /TRUST_PROXY_HOPS deve ser no mínimo 0/],
+      ['TRUST_PROXY_HOPS', 'true', /TRUST_PROXY_HOPS deve ser um número/],
+      ['LOGIN_RATE_LIMIT', '0', /LOGIN_RATE_LIMIT deve ser no mínimo 1/],
+    ])('rejeita %s=%s', (key, value, message) => {
+      expect(() => validateEnv({ ...validEnv, [key]: value })).toThrow(message);
+    });
+  });
+
   describe('envio de e-mail', () => {
     const smtp = {
       SMTP_HOST: 'smtp.exemplo.com',
