@@ -249,6 +249,9 @@ A API lê a conexão das variáveis de banco do `.env`.
 | `JWT_SECRET`                 | segredo do JWT, com no mínimo 32 caracteres                                       | —             |
 | `JWT_EXPIRES_IN`             | validade do token (ex.: `15m`, `1h`, `7d`)                                        | —             |
 | `QUOTE_WEBHOOK_SECRET`       | segredo que assina o webhook de decisão do orçamento, com no mínimo 32 caracteres | —             |
+| `CORS_ORIGINS`               | sites que podem chamar a API pelo navegador, separados por vírgula                | nenhum        |
+| `TRUST_PROXY_HOPS`           | quantidade de proxies HTTP entre o cliente e a API                                | `0`           |
+| `LOGIN_RATE_LIMIT`           | tentativas de login por minuto, por IP                                            | `10`          |
 | `SMTP_HOST`                  | servidor de e-mail; sem ele, os avisos só vão para o log                          | —             |
 | `SMTP_PORT`                  | porta do servidor de e-mail                                                       | `587`         |
 | `SMTP_USER`, `SMTP_PASSWORD` | usuário e senha do servidor de e-mail, sempre juntos                              | —             |
@@ -336,6 +339,11 @@ A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection
 
 ## Segurança
 
+- **Cabeçalhos HTTP:** o Helmet envia os cabeçalhos de segurança (`Content-Security-Policy`, `X-Content-Type-Options` e outros) e remove o `X-Powered-By`.
+- **CORS:** por padrão, nenhum outro site chama a API pelo navegador. As exceções ficam em `CORS_ORIGINS`. O Swagger não precisa de exceção, porque é servido pela própria API.
+- **Limite de requisições:** cada IP pode fazer 10 tentativas por minuto em cada rota de login (equipe e cliente) e 60 chamadas por minuto no webhook. Acima disso, a resposta é `429`, com o tempo de espera em segundos no cabeçalho `Retry-After`.
+- **IP do cliente:** o limite depende do IP. Atrás de um proxy HTTP, informe a quantidade de proxies em `TRUST_PROXY_HOPS`. Com um valor menor que o real, todos os clientes dividem o mesmo limite. Com um valor maior, um cliente pode inventar o próprio IP e escapar dele.
+
 O [relatório de vulnerabilidades](docs/security/relatorio-vulnerabilidades.md) traz os resultados do SonarCloud, do OWASP Dependency-Check e do OWASP ZAP.
 
 ## Limitações conhecidas e evoluções
@@ -343,7 +351,8 @@ O [relatório de vulnerabilidades](docs/security/relatorio-vulnerabilidades.md) 
 - **Notificação:** o e-mail é enviado durante a requisição, com espera limitada a poucos segundos, e não é reenviado se falhar. Uma fila com novas tentativas fica para uma próxima versão. Cliente sem e-mail cadastrado não é avisado.
 - **Pagamento:** o pagamento da ordem de serviço fica para uma próxima versão.
 - **Métricas:** o tempo médio é calculado em memória a partir das ordens de serviço finalizadas. A média por serviço usa a duração da ordem de serviço inteira, porque o sistema não registra o início e o fim de cada serviço.
-- **Segurança:** os cabeçalhos HTTP de segurança e o `--ignore-scripts` no build, apontados no relatório de vulnerabilidades, ficam para uma próxima versão.
+- **Limite de requisições:** a contagem fica na memória de cada instância. Com três réplicas, o limite efetivo pode chegar a três vezes o configurado. Um limite global exigiria um armazenamento compartilhado, como o Redis.
+- **Segurança:** o `--ignore-scripts` no build, apontado no relatório de vulnerabilidades, fica para uma próxima versão.
 
 ## Licença
 
