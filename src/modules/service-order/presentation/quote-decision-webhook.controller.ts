@@ -16,6 +16,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { RateLimit } from '../../../shared/infrastructure/http/rate-limit.js';
 import { Public } from '../../auth/presentation/decorators.js';
 import { ReceiveQuoteDecisionUseCase } from '../application/receive-quote-decision.use-case.js';
 import { QuoteDecisionWebhookDto } from './dto/quote-decision-webhook.dto.js';
@@ -25,9 +26,12 @@ import {
   WebhookSignatureGuard,
 } from './webhook-signature.guard.js';
 
+const WEBHOOK_RATE_LIMIT = 60;
+
 @ApiTags('Webhooks')
 @Public()
 @UseGuards(WebhookSignatureGuard)
+@RateLimit(WEBHOOK_RATE_LIMIT)
 @Controller('webhooks/quote-decisions')
 export class QuoteDecisionWebhookController {
   constructor(

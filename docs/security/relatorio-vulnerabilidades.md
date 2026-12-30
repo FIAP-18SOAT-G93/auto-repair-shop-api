@@ -82,6 +82,8 @@ Evidência: [`evidencias/zap-report.md`](evidencias/zap-report.md) (e a versão 
 | Conteúdo armazenável em cache           | informativo |
 | Conteúdo não armazenável em cache       | informativo |
 
+**Correção:** os três alertas de risco baixo foram tratados depois desta análise, com o Helmet. Os testes de integração conferem os cabeçalhos. A tabela mantém o resultado original até uma nova execução do ZAP.
+
 ## Conclusão
 
 Nenhuma ferramenta encontrou uma vulnerabilidade explorável no código da API. Os pontos mais relevantes estão em volta dele, na cadeia de build (scripts de instalação no `Dockerfile` e no CI), em uma biblioteca de terceiros usada pela interface do Swagger e na falta de proteções de configuração (cabeçalhos HTTP).

@@ -13,6 +13,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { RateLimit } from '../../../shared/infrastructure/http/rate-limit.js';
 import { AuthenticateCustomerUseCase } from '../application/authenticate-customer.use-case.js';
 import { GetCurrentUserUseCase } from '../application/get-current-user.use-case.js';
 import { LoginUseCase } from '../application/login.use-case.js';
@@ -36,6 +37,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @RateLimit()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Autentica um usuário da equipe e devolve o token JWT',
@@ -59,6 +61,7 @@ export class AuthController {
 
   @Public()
   @Post('customer')
+  @RateLimit()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:

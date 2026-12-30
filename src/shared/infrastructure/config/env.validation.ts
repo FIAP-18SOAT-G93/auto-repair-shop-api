@@ -24,6 +24,32 @@ const optionalText = () =>
     .optional()
     .transform((value) => value?.trim() || undefined);
 
+const integerFrom = (name: string, min: number, fallback: number) =>
+  z.coerce
+    .number({ error: `${name} deve ser um número inteiro` })
+    .int({ error: `${name} deve ser um número inteiro` })
+    .min(min, { error: `${name} deve ser no mínimo ${min}` })
+    .default(fallback);
+
+const isOrigin = (value: string) =>
+  /^https?:/.test(value) &&
+  URL.canParse(value) &&
+  new URL(value).origin === value;
+
+const originList = (name: string) =>
+  z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    )
+    .refine((origins) => origins.every(isOrigin), {
+      error: `${name} deve ter origens separadas por vírgula, sem caminho nem barra no final (ex.: https://painel.exemplo.com)`,
+    });
+
 export const envSchema = z
   .object({
     NODE_ENV: z
@@ -47,6 +73,10 @@ export const envSchema = z
     }),
 
     QUOTE_WEBHOOK_SECRET: secret('QUOTE_WEBHOOK_SECRET'),
+
+    CORS_ORIGINS: originList('CORS_ORIGINS'),
+    TRUST_PROXY_HOPS: integerFrom('TRUST_PROXY_HOPS', 0, 0),
+    LOGIN_RATE_LIMIT: integerFrom('LOGIN_RATE_LIMIT', 1, 10),
 
     SMTP_HOST: optionalText(),
     SMTP_PORT: port('SMTP_PORT', 587),
