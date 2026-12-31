@@ -49,6 +49,8 @@ A cobertura é medida nas pastas `domain/`. O `prisma/seed.ts` entra na conta po
 | S6505 e S8543: `npm ci` e `npx` no CI  | `.github/workflows/ci.yml`   | 8          |
 | S2068: senha no código                 | `prisma/seed.ts` (linha 21)  | 1          |
 
+**Correção:** depois desta análise, o `Dockerfile` e o CI passaram a instalar as dependências com `--ignore-scripts`, e o CI deixou de usar o `npx`. A senha do `prisma/seed.ts` é a dos usuários de demonstração. A tabela mantém o resultado original.
+
 ### Code smells
 
 | Regra                                                        | Onde                                                    | Quantidade |

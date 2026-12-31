@@ -5,18 +5,20 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
+RUN npm rebuild @prisma/engines && ls node_modules/@prisma/engines/schema-engine-*
 
 FROM deps AS build
 COPY . .
 RUN npm run build
 
 FROM build AS migrator
+USER node
 CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed"]
 
 FROM base AS prod-deps
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --ignore-scripts --omit=dev --omit=optional && npm cache clean --force
 
 FROM base AS runtime
 ENV NODE_ENV=production

@@ -26,8 +26,8 @@ jobs:
           node-version: 24
           cache: npm
 
-      - run: npm ci
-      - run: npx prisma generate
+      - run: npm ci --ignore-scripts
+      - run: ./node_modules/.bin/prisma generate
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check
@@ -83,9 +83,10 @@ jobs:
           node-version: 24
           cache: npm
 
-      - run: npm ci
-      - run: npx prisma migrate deploy
-      - run: npx prisma generate
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild @prisma/engines
+      - run: ./node_modules/.bin/prisma migrate deploy
+      - run: ./node_modules/.bin/prisma generate
       - run: npm run test:e2e
 
   docker:
