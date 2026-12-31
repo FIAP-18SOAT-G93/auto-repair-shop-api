@@ -343,6 +343,7 @@ A coleção do Postman em [`docs/postman/auto-repair-shop-api.postman_collection
 - **CORS:** por padrão, nenhum outro site chama a API pelo navegador. As exceções ficam em `CORS_ORIGINS`. O Swagger não precisa de exceção, porque é servido pela própria API.
 - **Limite de requisições:** cada IP pode fazer 10 tentativas por minuto em cada rota de login (equipe e cliente) e 60 chamadas por minuto no webhook. Acima disso, a resposta é `429`, com o tempo de espera em segundos no cabeçalho `Retry-After`.
 - **IP do cliente:** o limite depende do IP. Atrás de um proxy HTTP, informe a quantidade de proxies em `TRUST_PROXY_HOPS`. Com um valor menor que o real, todos os clientes dividem o mesmo limite. Com um valor maior, um cliente pode inventar o próprio IP e escapar dele.
+- **Imagens Docker:** as dependências são instaladas sem rodar os scripts delas (`--ignore-scripts`). A única exceção é o `@prisma/engines`, que baixa o motor das migrations. A imagem da API leva só as dependências de produção, e as duas imagens rodam com o usuário `node`, sem privilégios de root.
 
 O [relatório de vulnerabilidades](docs/security/relatorio-vulnerabilidades.md) traz os resultados do SonarCloud, do OWASP Dependency-Check e do OWASP ZAP.
 
@@ -352,7 +353,6 @@ O [relatório de vulnerabilidades](docs/security/relatorio-vulnerabilidades.md) 
 - **Pagamento:** o pagamento da ordem de serviço fica para uma próxima versão.
 - **Métricas:** o tempo médio é calculado em memória a partir das ordens de serviço finalizadas. A média por serviço usa a duração da ordem de serviço inteira, porque o sistema não registra o início e o fim de cada serviço.
 - **Limite de requisições:** a contagem fica na memória de cada instância. Com três réplicas, o limite efetivo pode chegar a três vezes o configurado. Um limite global exigiria um armazenamento compartilhado, como o Redis.
-- **Segurança:** o `--ignore-scripts` no build, apontado no relatório de vulnerabilidades, fica para uma próxima versão.
 
 ## Licença
 
