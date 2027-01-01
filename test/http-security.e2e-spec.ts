@@ -40,7 +40,7 @@ describe('Proteções HTTP (e2e)', () => {
 
   describe('cabeçalhos', () => {
     it('envia os cabeçalhos de segurança e não revela o Express', async () => {
-      const { headers } = await api().get('/health').expect(200);
+      const { headers } = await api().get('/health/live').expect(200);
 
       expect(headers).toMatchObject({
         'x-content-type-options': 'nosniff',
@@ -50,7 +50,7 @@ describe('Proteções HTTP (e2e)', () => {
     });
 
     it('só aceita scripts da própria API, sem forçar HTTPS', async () => {
-      const { headers } = await api().get('/health').expect(200);
+      const { headers } = await api().get('/health/live').expect(200);
       const policy = headers['content-security-policy'];
 
       expect(policy).toContain("script-src 'self'");
@@ -61,7 +61,7 @@ describe('Proteções HTTP (e2e)', () => {
   describe('CORS', () => {
     it('libera a origem configurada', async () => {
       const { headers } = await api()
-        .get('/health')
+        .get('/health/live')
         .set('Origin', ALLOWED_ORIGIN);
 
       expect(headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
@@ -69,7 +69,7 @@ describe('Proteções HTTP (e2e)', () => {
 
     it('não libera outra origem', async () => {
       const { headers } = await api()
-        .get('/health')
+        .get('/health/live')
         .set('Origin', 'https://outro-site.test');
 
       expect(headers).not.toHaveProperty('access-control-allow-origin');

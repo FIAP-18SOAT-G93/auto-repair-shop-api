@@ -65,6 +65,7 @@ export const envSchema = z
     DB_USER: requiredText('DB_USER'),
     DB_PASSWORD: requiredText('DB_PASSWORD'),
     DB_NAME: requiredText('DB_NAME'),
+    DB_POOL_MAX: integerFrom('DB_POOL_MAX', 1, 10),
 
     JWT_SECRET: secret('JWT_SECRET'),
     JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/, {

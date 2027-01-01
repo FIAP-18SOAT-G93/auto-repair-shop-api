@@ -37,6 +37,17 @@ describe('validateEnv', () => {
     expect(parsed.DB_PORT).toBe(5432);
   });
 
+  it('limita o pool do banco a 10 conexões por padrão', () => {
+    expect(validateEnv(validEnv).DB_POOL_MAX).toBe(10);
+    expect(validateEnv({ ...validEnv, DB_POOL_MAX: '5' }).DB_POOL_MAX).toBe(5);
+  });
+
+  it('rejeita um pool sem conexões', () => {
+    expect(() => validateEnv({ ...validEnv, DB_POOL_MAX: '0' })).toThrow(
+      /DB_POOL_MAX deve ser no mínimo 1/,
+    );
+  });
+
   it('rejeita NODE_ENV desconhecido', () => {
     expect(() =>
       validateEnv({ ...validEnv, NODE_ENV: 'desconhecido' }),
