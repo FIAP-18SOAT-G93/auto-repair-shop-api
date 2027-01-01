@@ -169,7 +169,7 @@ src/
     domain/           Money, Quantity, Entity, AggregateRoot e erros de domínio
     application/      UnitOfWork e NotificationGateway
     infrastructure/   Prisma, validação do ambiente, filtro de erros e notificação
-  health/             rota de saúde usada pelo Docker
+  health/             rotas de saúde usadas pelo Docker e pelo Kubernetes
 prisma/               schema, migrations e seed
 test/                 testes de integração (e2e)
 docs/
@@ -213,7 +213,7 @@ docs/
 
 4. Acesse:
    - Documentação da API (Swagger): http://localhost:3000/docs
-   - Saúde da API: http://localhost:3000/health
+   - Saúde da API: http://localhost:3000/health/ready
    - E-mails enviados aos clientes (Mailpit): http://localhost:8025
 
 Para parar:
@@ -246,6 +246,7 @@ A API lê a conexão das variáveis de banco do `.env`.
 | `DB_USER`                    | usuário do banco                                                                  | —             |
 | `DB_PASSWORD`                | senha do banco                                                                    | —             |
 | `DB_NAME`                    | nome do banco                                                                     | —             |
+| `DB_POOL_MAX`                | máximo de conexões com o banco por instância da API                               | `10`          |
 | `JWT_SECRET`                 | segredo do JWT, com no mínimo 32 caracteres                                       | —             |
 | `JWT_EXPIRES_IN`             | validade do token (ex.: `15m`, `1h`, `7d`)                                        | —             |
 | `QUOTE_WEBHOOK_SECRET`       | segredo que assina o webhook de decisão do orçamento, com no mínimo 32 caracteres | —             |
@@ -260,6 +261,19 @@ A API lê a conexão das variáveis de banco do `.env`.
 Para enviar e-mails de verdade, é necessário rodar a API fora do Docker e trocar as variáveis `SMTP_*` pelas do provedor (Amazon SES, Gmail com senha de app ou outro). No `docker-compose.yml`, o servidor é sempre o Mailpit. Com usuário e senha, a API exige uma conexão criptografada.
 
 As variáveis são validadas na inicialização. Se alguma estiver ausente ou inválida, a API não sobe e informa qual é.
+
+### Saúde e desligamento
+
+| Rota            | O que verifica                      | Se falhar                                        |
+| --------------- | ----------------------------------- | ------------------------------------------------ |
+| `/health/live`  | se o processo da API responde       | o contêiner deve ser reiniciado                  |
+| `/health/ready` | se a API consegue consultar o banco | a instância não deve receber requisições (`503`) |
+
+A rota `/health/live` não consulta o banco. Se consultasse, uma queda do banco faria o Kubernetes reiniciar todas as instâncias, sem resolver o problema.
+
+Ao receber o `SIGTERM`, a API para de aceitar conexões, termina as requisições em andamento e só então fecha as conexões com o banco.
+
+O total de conexões abertas pode chegar a `DB_POOL_MAX` multiplicado pela quantidade de instâncias, e precisa caber no `max_connections` do PostgreSQL.
 
 ## Como testar
 

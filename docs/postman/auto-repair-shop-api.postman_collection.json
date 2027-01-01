@@ -14,9 +14,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/health",
+              "raw": "{{baseUrl}}/health/ready",
               "host": ["{{baseUrl}}"],
-              "path": ["health"]
+              "path": ["health", "ready"]
             },
             "auth": {
               "type": "noauth"
