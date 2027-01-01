@@ -19,9 +19,12 @@ describe('Saúde da API (e2e)', () => {
     await app?.close();
   });
 
-  it('responde ok sem token, com o banco no ar', async () => {
-    await request(app.getHttpServer())
-      .get('/health')
-      .expect(200, { status: 'ok' });
-  });
+  it.each(['/health/live', '/health/ready'])(
+    '%s responde ok sem token, com o banco no ar',
+    async (path) => {
+      await request(app.getHttpServer())
+        .get(path)
+        .expect(200, { status: 'ok' });
+    },
+  );
 });
