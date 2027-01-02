@@ -46,7 +46,7 @@ O orçamento é gerado automaticamente ao fim do diagnóstico, com base nos serv
 | Documentação da API   | Swagger (`@nestjs/swagger`)                                                         |
 | Testes                | Vitest (unitários e integração) e Supertest                                         |
 | Qualidade             | oxlint, Prettier e TypeScript em modo strict                                        |
-| Contêineres           | Docker e Docker Compose                                                             |
+| Contêineres           | Docker, Docker Compose e Kubernetes (Kustomize e kind)                              |
 | CI e segurança        | GitHub Actions, SonarCloud, OWASP Dependency-Check, OWASP ZAP e `npm audit`         |
 
 ## Banco de dados: por que PostgreSQL
@@ -172,6 +172,10 @@ src/
   health/             rotas de saúde usadas pelo Docker e pelo Kubernetes
 prisma/               schema, migrations e seed
 test/                 testes de integração (e2e)
+k8s/
+  base/               manifestos comuns a todos os ambientes
+  overlays/local/     ajustes para o cluster local, com o PostgreSQL e o Mailpit dentro dele
+  kind/               configuração do cluster local e o metrics-server
 docs/
   ddd/                Domain Storytelling, Event Storming, subdomínios, entidades, C4, linguagem ubíqua e relação com o código
   postman/            coleção de requisições
@@ -182,6 +186,7 @@ docs/
 
 - Para rodar com Docker: [Docker](https://www.docker.com/get-started/) e [Docker Compose](https://docs.docker.com/compose/install/).
 - Para rodar localmente: Node.js 24 e um PostgreSQL acessível (o do Docker Compose serve).
+- Para rodar no Kubernetes: Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) e [kubectl](https://kubernetes.io/docs/tasks/tools/).
 
 ## Como rodar com Docker
 
@@ -274,6 +279,76 @@ A rota `/health/live` não consulta o banco. Se consultasse, uma queda do banco 
 Ao receber o `SIGTERM`, a API para de aceitar conexões, termina as requisições em andamento e só então fecha as conexões com o banco.
 
 O total de conexões abertas pode chegar a `DB_POOL_MAX` multiplicado pela quantidade de instâncias, e precisa caber no `max_connections` do PostgreSQL.
+
+## Como rodar no Kubernetes (kind)
+
+O [kind](https://kind.sigs.k8s.io/) cria um cluster Kubernetes dentro do Docker, sem custo de nuvem. Os manifestos ficam em [`k8s/`](k8s/) e usam o Kustomize, que já vem no `kubectl`.
+
+| Recurso                                          | Para que serve                                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `Deployment` `api`                               | roda os pods da API e troca de versão sem ficar fora do ar                   |
+| `Service` `api`                                  | endereço único que divide as requisições entre os pods prontos               |
+| `HorizontalPodAutoscaler` `api`                  | mantém de 2 a 6 pods, com alvo de 70% de CPU e 80% de memória                |
+| `PodDisruptionBudget` `api`                      | mantém ao menos 1 pod no ar durante manutenções do cluster                   |
+| `ConfigMap` `api-config`, `Secret` `api-secret`  | variáveis de ambiente comuns e sensíveis; uma mudança nelas reinicia os pods |
+| `Job` `migrate`                                  | aplica as migrations e carrega os dados de demonstração                      |
+| `StatefulSet` `postgres`, `Deployment` `mailpit` | banco e servidor de e-mail de teste, só no cluster local                     |
+
+1. Crie o arquivo de segredos, que fica fora do Git, e troque os valores:
+
+   ```bash
+   cp k8s/overlays/local/secret.env.example k8s/overlays/local/secret.env          # Linux/macOS
+   Copy-Item k8s/overlays/local/secret.env.example k8s/overlays/local/secret.env   # Windows (PowerShell)
+   ```
+
+2. Crie o cluster e instale o metrics-server, de onde o HPA lê o consumo dos pods:
+
+   ```bash
+   kind create cluster --config k8s/kind/cluster.yaml
+   kubectl apply -k k8s/kind/metrics-server
+   ```
+
+3. Construa as imagens e carregue no cluster:
+
+   ```bash
+   docker build --target runtime -t auto-repair-shop-api:local .
+   docker build --target migrator -t auto-repair-shop-migrate:local .
+   kind load docker-image --name auto-repair-shop auto-repair-shop-api:local auto-repair-shop-migrate:local
+   ```
+
+4. Aplique os manifestos e espere a API ficar pronta:
+
+   ```bash
+   kubectl apply -k k8s/overlays/local
+   kubectl config set-context --current --namespace=auto-repair-shop
+   kubectl wait --for=condition=complete job/migrate --timeout=300s
+   kubectl rollout status deployment/api
+   ```
+
+   Os primeiros pods podem reiniciar algumas vezes, até o PostgreSQL aceitar conexões.
+
+5. Acesse a documentação da API em http://localhost:8080/docs. Para ver os e-mails, rode `kubectl port-forward service/mailpit 8026:8025` e abra http://localhost:8026.
+
+Para acompanhar:
+
+```bash
+kubectl get pods,hpa
+kubectl logs -l app=api --prefix -f
+```
+
+Depois de mudar o código, repita o passo 3 e recrie os pods. O Job é apagado antes, porque o Kubernetes não deixa alterar um Job já criado:
+
+```bash
+kubectl delete job migrate
+kubectl apply -k k8s/overlays/local
+kubectl rollout restart deployment/api
+```
+
+Para remover tudo, inclusive os dados:
+
+```bash
+kind delete cluster --name auto-repair-shop
+```
 
 ## Como testar
 
