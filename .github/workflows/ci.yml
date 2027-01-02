@@ -102,6 +102,54 @@ jobs:
       - name: Imagem da API
         run: docker build --target runtime .
 
+  kubernetes:
+    name: Kubernetes (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cria o cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          kubectl_version: v1.36.4
+          config: k8s/kind/cluster.yaml
+          cluster_name: auto-repair-shop
+
+      - name: Constrói as imagens e carrega no cluster
+        run: |
+          docker build --target runtime -t auto-repair-shop-api:local .
+          docker build --target migrator -t auto-repair-shop-migrate:local .
+          kind load docker-image --name auto-repair-shop auto-repair-shop-api:local auto-repair-shop-migrate:local
+
+      - name: Aplica os manifestos
+        run: |
+          cp k8s/overlays/local/secret.env.example k8s/overlays/local/secret.env
+          kubectl apply -k k8s/kind/metrics-server
+          kubectl apply -k k8s/overlays/local
+          kubectl config set-context --current --namespace=auto-repair-shop
+
+      - name: Espera as migrations, a API e as métricas do HPA
+        run: |
+          kubectl wait --for=condition=complete job/migrate --timeout=180s
+          kubectl rollout status deployment/api --timeout=180s
+          kubectl wait --for=condition=ScalingActive hpa/api --timeout=180s
+
+      - name: Testa a API pelo Service
+        run: |
+          curl -fsS http://localhost:8080/health/ready
+          curl -fsS http://localhost:8080/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"gestor@oficina.com","password":"Oficina@123"}' -o /dev/null
+
+      - name: Estado do cluster
+        if: failure()
+        run: |
+          kubectl -n auto-repair-shop get all
+          kubectl -n auto-repair-shop describe pods
+          kubectl -n auto-repair-shop logs -l 'app in (api, migrate, postgres)' --all-containers --prefix --tail=50
+
   audit:
     name: Auditoria de dependências
     runs-on: ubuntu-latest
