@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: auto-repair-shop
+
+resources:
+  - ../../base
+  - postgres.yaml
+  - mailpit.yaml
+
+images:
+  - name: auto-repair-shop-api
+    newTag: local
+  - name: auto-repair-shop-migrate
+    newTag: local
+
+configMapGenerator:
+  - name: api-config
+    behavior: merge
+    envs: [config.env]
+
+secretGenerator:
+  - name: api-secret
+    envs: [secret.env]
+
+patches:
+  - path: service-patch.yaml

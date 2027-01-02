@@ -15,6 +15,7 @@ src/generated
 
 test
 docs
+k8s
 *.md
 *.pdf
 vitest.config*.ts
